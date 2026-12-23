@@ -30,6 +30,7 @@ The splats come in another order in every file. For programs that blend from one
   Scene Time (Frame) -> Format String -> Import SPZ -> Group Output
 Give Format String an integer input called frame, and as its format the full path: /where/it/is/splat/frame_{frame:04}.spz
 Set the frame rate of the scene to the one above, and its last frame to the number of frames.
+Unity 6 with UnityGaussianSplatting 2.0 opens each file, but does not play them by itself. Set the scale of the object to 1, 1, -1.
 SuperSplat plays only ply and compressed ply.
 The splats come in the same order in every file.""",
 }

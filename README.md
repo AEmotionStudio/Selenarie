@@ -67,7 +67,8 @@ If feet, heads or tips are missing or foggy, check that **Room around the object
 ## Using the results
 
 - **Blender 5.3 or newer:** the SPZ or the GLB; no add-on is needed and it stands upright. For the PLY, set *Forward* to -Z and *Up* to -Y when you import it.
-- **SuperSplat:** the PLY. **Unity, Unreal:** the SPZ, with a splat plug-in. **Web:** the SOG, or send the web page as it is.
+- **Unity 6:** the SPZ, with the free [UnityGaussianSplatting](https://github.com/aras-p/UnityGaussianSplatting) 2.0 or newer. Set the scale of the object to 1, 1, -1, or it is mirrored; its front then faces -Z. The PLY needs a turn of 180 degrees around Z as well.
+- **SuperSplat:** the PLY. **Unreal:** the SPZ, with a splat plug-in. **Web:** the SOG, or send the web page as it is.
 - **A movement in Blender:** export *Splat for every frame* as *spz*. The `about.txt` in the zip tells how to play it.
 - The PLY has y pointing down, as most splat files do. Half a turn around z puts it upright, with the front facing you. In the SPZ y points up, as its rules say. An SPZ from a program that ignores them opens upside down here: set *Tilt* to 180.
 - Each model has a licence of its own. The page shows it before you download, and every job on the page lists the models that made it.

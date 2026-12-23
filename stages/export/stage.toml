@@ -49,7 +49,7 @@ key = "compressed"
 file = "splat.compressed.ply"
 label = "Compressed PLY"
 kind = "file"
-description = "A quarter of the size of the PLY. For SuperSplat and PlayCanvas; Blender cannot open it"
+description = "A quarter of the size of the PLY. For SuperSplat and PlayCanvas; Blender and Unity cannot open it"
 
 [[outputs]]
 key = "collision"
