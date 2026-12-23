@@ -1,0 +1,80 @@
+name = "turnaround"
+title = "Other sides"
+description = "Draws the sides of a person that your one photo does not show. The splat is then made from all of them."
+order = -1
+kinds = ["object"]
+command = [".venv/bin/python", "run.py"]
+switch = "sides"
+
+[[inputs]]
+key = "image"
+from = "cutout"
+output = "cutout"
+
+[[outputs]]
+key = "sheet"
+file = "sheet.png"
+label = "Drawn sides"
+kind = "image"
+description = "Your photo, and the sides drawn from it"
+
+[[settings]]
+key = "sides"
+type = "string"
+default = "off"
+choices = ["off", "back", "around", "all"]
+label = "Sides to draw"
+help = """
+Only for people made from one photo.
+off: nothing is drawn; the splat model guesses.
+back: the back only. The face stays closest to your photo.
+around: left, back and right. The best result in our tests.
+all: seven sides. Takes twice as long, and was no better in our tests."""
+
+[[settings]]
+key = "cutter"
+type = "string"
+default = "auto"
+choices = ["auto", "ben3", "birefnet"]
+label = "Cut-out model"
+help = "The same models as for the photo."
+
+[[settings]]
+key = "seed"
+type = "int"
+default = 2026
+min = 0
+max = 2147483647
+label = "Seed"
+help = "The starting number for the randomness. Another number draws the sides differently; try one if a side is wrong."
+
+[[settings]]
+key = "timeout_minutes"
+type = "int"
+default = 20
+min = 1
+max = 240
+label = "Give up after (minutes)"
+help = "Stops this stage with an error if one side has not finished after this long."
+
+[pause]
+label = "Check the drawn sides before going on"
+message = "The other sides are drawn. The splat is made from all of them, so look at each: the same person, the same clothes, nothing added."
+accept = "Looks right, make the splat"
+retry = "Draw them again"
+
+[[requires]]
+name = "ComfyUI (private copy)"
+files = ["stages/comfy/ComfyUI/main.py", "stages/comfy/extra_model_paths.yaml"]
+setup = "scripts/setup-comfy.sh"
+
+[[requires]]
+model = "flux-klein-4b"
+
+[[requires]]
+model = "ben3"
+when = "cutter=ben3"
+
+[[requires]]
+model = "birefnet"
+when = "cutter=birefnet"

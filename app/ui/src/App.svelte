@@ -74,19 +74,35 @@
   function choosePerson(person: boolean) {
     const { model: _, ...rest } = params.splat ?? {};
     params = { ...params, splat: person ? { ...rest, model: PEOPLE } : rest };
+    drawSides(person);
   }
+  // From one photo, the sides it does not show can be drawn first.
+  const turnaround = $derived(stages.find((m) => m.name === "turnaround"));
+  const mayDraw = $derived(asPerson && !!turnaround && photos.length < 2);
+  const drawing = $derived(!!turnaround && runs(turnaround, params));
+  function drawSides(on: boolean) {
+    const { sides: _, ...rest } = params.turnaround ?? {};
+    params = { ...params, turnaround: on ? { ...rest, sides: "around" } : rest };
+  }
+  // What is sent: with several photos of a person, or without a person, nothing is drawn.
+  const asked = $derived.by((): Params => {
+    if (mayDraw) return params;
+    const { turnaround: _, ...rest } = params;
+    return rest;
+  });
   const given = $derived(source === "video" ? FROM_VIDEO : {});
   const kind = $derived(source === "splat" ? "import" : "object");
   const serving = $derived(stages.filter((m) => !m.kinds?.length || m.kinds.includes(kind)));
   // The check box names the first place the job will stop: the drawn picture only for a description.
-  const pauseLabel = $derived(serving.find((m) => m.pause && (m.name === "concept" ? source === "text" : runs(m, laidOver(params, given))))?.pause?.label ?? null);
+  const pauseLabel = $derived(serving.find((m) => m.pause && (m.name === "concept" ? source === "text" : runs(m, laidOver(asked, given))))?.pause?.label ?? null);
   // The picture stage's switch and description are set by the server from the job; its other settings only matter for a description.
   // A still splat has no settings for moving: that comes when it is finished.
   const settingStages = $derived(
     (source === "text"
       ? serving.map((m) => (m.name === "concept" ? { ...m, settings: m.settings.filter((s) => s.key !== "enabled" && s.key !== "prompt") } : m))
       : serving.filter((m) => m.name !== "concept")
-    ).flatMap((m) => ((m.switch || m.with) && !runs(m, given) ? [] : [fitting(m, laidOver(params, given))])),
+    ).filter((m) => m.name !== "turnaround" || mayDraw
+    ).flatMap((m) => ((m.switch || m.with) && !runs(m, laidOver(params, given)) ? [] : [fitting(m, laidOver(params, given))])),
   );
   const ready = $derived(source === "text" ? prompt.trim().length > 0 : source === "splat" ? !!splatFile : source === "video" ? !!videoFile : photos.length > 0 && !(asPerson && photos.length > MOST_PHOTOS));
 
@@ -355,7 +371,7 @@
     try {
       if (asPerson) {
         const [image, ...views] = batch;
-        const job = await createJob({ image, views, name: image.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Untitled", params, review });
+        const job = await createJob({ image, views, name: image.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Untitled", params: asked, review });
         upsert(job);
         selectedId = job.id;
         pick = null;
@@ -394,7 +410,7 @@
           ? await createJob({ splat: splatFile, name: splatFile.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Untitled", params })
           : source === "video" && videoFile
             ? await createJob({ video: videoFile, name: videoFile.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Untitled", params, review })
-            : await createJob({ prompt: prompt.trim(), name: "", params, review });
+            : await createJob({ prompt: prompt.trim(), name: "", params: asked, review });
       upsert(job);
       selectedId = job.id;
       pick = null;
@@ -586,7 +602,7 @@
       <span>or click to choose. {asPerson ? `Up to ${MOST_PHOTOS} photos of the same person.` : "Each photo becomes one splat."}</span>
     </label>
     {#if asPerson}
-      <p class="tip">One photo works. More from other sides, in the same clothes, give the real back and a better likeness. The pose does not matter: the person is stood up straight. For people and human-like characters; animals turn out human.</p>
+      <p class="tip">One photo is enough. If you have more from other sides, in the same clothes, add them: real ones are better than drawn ones. The pose does not matter: the person is stood up straight. For people and human-like characters; animals turn out human.</p>
       {#if photos.length > MOST_PHOTOS}<p class="problem">That is {photos.length} photos; {MOST_PHOTOS} at most. Remove some.</p>{/if}
     {:else}
       <p class="tip">Best results: one whole object, sharp, in even light. Shadows and highlights in the photo stay on the splat, and the sides you cannot see are guessed.</p>
@@ -624,6 +640,14 @@
         {/each}
       </ul>
     {/if}
+    {/if}
+
+    {#if mayDraw}
+      <label class="check">
+        <input type="checkbox" checked={drawing} onchange={(e) => drawSides(e.currentTarget.checked)} />
+        <span>Draw the other sides first</span>
+      </label>
+      <p class="tip">Left, back and right are drawn from your one photo, and the splat is made from all four. Adds just under a minute. Untick it to let the splat model guess.</p>
     {/if}
 
     {#if pauseLabel}

@@ -129,9 +129,9 @@ def put_on(stage: Stage, body: Splat, camera: dict, head_file: Path, head_camera
 
 
 def views_of(stage: Stage) -> list[Path]:
-    """The cut-outs of the further photos."""
-    result = stage.optional_result("cutout")
-    return [stage.job_path(v) for v in (result["metrics"].get("views") or [] if result else [])]
+    """The cut-outs of the further photos, or of the sides drawn from the only one."""
+    results = filter(None, (stage.optional_result(name) for name in ("cutout", "turnaround")))
+    return [stage.job_path(view) for result in results for view in result["metrics"].get("views") or []]
 
 
 def person(stage: Stage, cutout) -> None:
@@ -215,7 +215,7 @@ def main() -> None:
             "Set Room around the object to roomy, or try another seed." if framing == "close" else "Try another seed.")
         stage.log(warning)
     if ignored:
-        warning = (warning + " " if warning else "") + "Only the first photo was used: this model takes one. For several photos of a person choose lhmpp."
+        warning = (warning + " " if warning else "") + "Only your first photo was used: this model takes one. For several photos or drawn sides of a person choose lhmpp."
     stage.finish({"splat": stage.relative(out), "seen": stage.relative(stage.out_dir / "seen.png")},
                  {"model": choice, "splats": len(splat), "camera": {k: round(v, 4) for k, v in camera.items()}, "framing": framing, "head": fit, "warning": warning})
 

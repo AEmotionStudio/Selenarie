@@ -1,7 +1,7 @@
 name = "cutout"
 title = "Cut-out"
 description = "Cuts the object out of its background. The splat is made from this cut-out, so anything missing here is missing from the splat."
-order = -1
+order = -2
 kinds = ["object"]
 command = [".venv/bin/python", "run.py"]
 

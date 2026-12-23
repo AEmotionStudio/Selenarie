@@ -1,7 +1,7 @@
 name = "concept"
 title = "Picture from text"
 description = "Optional. Draws a picture from your description, for when there is no photo. The splat is then made from that picture."
-order = -2
+order = -3
 kinds = ["object"]
 command = [".venv/bin/python", "run.py"]
 

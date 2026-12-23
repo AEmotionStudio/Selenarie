@@ -47,7 +47,7 @@ downloads = [
 [[model]]
 id = "flux-klein-4b"
 title = "FLUX.2 klein 4B"
-use = "Draws pictures from a description; small and fast"
+use = "Draws the other sides of a person from one photo, and pictures from a description; small and fast"
 step = "Drawing"
 size_gb = 8.3
 licence = "Apache-2.0"

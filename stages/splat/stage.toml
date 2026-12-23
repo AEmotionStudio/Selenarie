@@ -10,6 +10,11 @@ key = "image"
 from = "cutout"
 output = "cutout"
 
+[[inputs]]
+key = "sides"
+from = "turnaround"
+output = "sheet"
+
 [[outputs]]
 key = "splat"
 file = "raw.ply"

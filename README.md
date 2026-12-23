@@ -9,13 +9,14 @@ Selenarie is *selenite*, a pale crystal named after the moon, and *reverie*. It 
 ## What it does
 
 1. **Cuts the object out** of its background (BEN3 or BiRefNet).
-2. **Makes the splat** (Idol or TripoSplat). The sides the photo does not show are the model's guess; another seed gives another guess. **People** have a model of their own, LHM++, which can use several photos. Without it, in a full-length picture of a person or character the face is only a small patch, so the head is made again from a close-up and put on the body (**Sharper face**).
-3. **Cleans and places it:** removes loose specks, turns the side in the photo to the front, and gives it a size in metres.
-4. **Makes it move**, if you like: as you describe in a sentence, or as in a video of yours. Your splat keeps its detail; only its parts move.
-5. **Films it:** a turntable, a swing, a rise, a push in, or a path through camera positions you save in the viewer. MP4, or WebM, ProRes and PNG with a transparent background.
-6. **Writes other file types:** SPZ, SOG, a web page in a single file, GLB, compressed PLY and a collision mesh. A moving splat becomes a web page that plays it, or one numbered file for every frame.
+2. **Draws the other sides** of a person, when you have only one photo (FLUX.2 klein 4B).
+3. **Makes the splat** (Idol or TripoSplat). The sides the photo does not show are the model's guess; another seed gives another guess. **People** have a model of their own, LHM++, which can use several photos. Without it, in a full-length picture of a person or character the face is only a small patch, so the head is made again from a close-up and put on the body (**Sharper face**).
+4. **Cleans and places it:** removes loose specks, turns the side in the photo to the front, and gives it a size in metres.
+5. **Makes it move**, if you like: as you describe in a sentence, or as in a video of yours. Your splat keeps its detail; only its parts move.
+6. **Films it:** a turntable, a swing, a rise, a push in, or a path through camera positions you save in the viewer. MP4, or WebM, ProRes and PNG with a transparent background.
+7. **Writes other file types:** SPZ, SOG, a web page in a single file, GLB, compressed PLY and a collision mesh. A moving splat becomes a web page that plays it, or one numbered file for every frame.
 
-In the viewer you can cut parts away with a lasso or a box, and compare two splats side by side. You can also open a splat you already have (PLY, SPZ, SOG, SPLAT or KSPLAT) and use everything from step 3 on. Only making it move needs models.
+In the viewer you can cut parts away with a lasso or a box, and compare two splats side by side. You can also open a splat you already have (PLY, SPZ, SOG, SPLAT or KSPLAT) and use everything from step 4 on. Only making it move needs models.
 
 ## What you need
 
@@ -61,7 +62,7 @@ scripts/studio.sh animate <job> --words "it nods slowly"  # a splat you already 
 
 ## People
 
-Choose **Person** on the page and give one to eight photos of the same person in the same clothes. One is enough; more from other sides give the real back and a better likeness. The pose in the photos does not matter, because LHM++ stands the person up in a pose of its own.
+Choose **Person** on the page and give one to eight photos of the same person in the same clothes. One is enough: the page then draws the left side, the back and the right side from it first, which takes just under a minute, and makes the splat from all four. If you have real photos from other sides, add them; they are better than drawn ones. Tick the check box to see the drawn sides before the splat is made, and to draw them again if one is wrong. The pose in the photos does not matter, because LHM++ stands the person up in a pose of its own.
 
 - It needs about 8.5 GB free on the graphics card and takes about half a minute.
 - It is made for people and human-like characters. Animals come out with human faces and limbs; use *Object or animal* for them.
@@ -71,7 +72,7 @@ Choose **Person** on the page and give one to eight photos of the same person in
 
 ```sh
 scripts/studio.sh run front.png side.png back.png        # several photos of one person
-scripts/studio.sh run photo.png --set splat.model=lhmpp  # one photo
+scripts/studio.sh run photo.png --set splat.model=lhmpp --set turnaround.sides=around  # one photo
 ```
 
 ## Good photos
