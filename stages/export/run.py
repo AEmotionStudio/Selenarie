@@ -9,7 +9,7 @@ from pathlib import Path
 
 STAGE_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(STAGE_DIR.parent))
-from splatlib import camera_at, convert, graphics_card, not_as_spz, number  # noqa: E402
+from splatlib import camera_at, convert, graphics_card, not_as_spz, number, SPZ_TURN  # noqa: E402
 from stagelib import Stage  # noqa: E402
 
 FILES = {"spz": "splat.spz", "sog": "splat.sog", "page": "splat.html", "glb": "splat.glb", "compressed": "splat.compressed.ply",
@@ -102,7 +102,7 @@ def main() -> None:
         out = stage.out_dir / FILES[key]
         stage.progress(key, i / steps, f"Writing {FILES[key]}")
         if key == "spz":
-            convert("--spz-version", p["spz_version"], splat, out)
+            convert("--spz-version", p["spz_version"], splat, *SPZ_TURN, out)
         elif key == "page":
             settings = stage.out_dir / "page.json"
             settings.write_text(json.dumps(page_settings(about)))

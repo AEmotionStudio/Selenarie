@@ -16,7 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent / "motion"))
 from movelib import at_frame  # noqa: E402
 from rig import Rig  # noqa: E402
-from splatlib import Splat, convert, write_ply  # noqa: E402
+from splatlib import SPZ_TURN, Splat, convert, write_ply  # noqa: E402
 
 MADE = "Made with ActionMeshV2, FAIR Noncommercial Research License: for non-commercial use"
 ENDINGS = {"ply": ".ply", "compressed ply": ".compressed.ply", "spz": ".spz"}
@@ -26,7 +26,11 @@ Unreal Engine with OpenSplat4D: Import PLY Sequence, and choose the folder "spla
 The splats come in the same order in every file, so a program can blend from one to the next.""",
     "compressed ply": """SuperSplat: drop the folder "splat" onto the page; it plays the files as one movement.
 The splats come in another order in every file. For programs that blend from one file to the next, export ply instead.""",
-    "spz": """For programs and add-ons that read numbered SPZ files. SuperSplat plays only ply and compressed ply.
+    "spz": """Blender 5.3 or newer: add any mesh object, give it a Geometry Nodes modifier with a new tree, and join these nodes:
+  Scene Time (Frame) -> Format String -> Import SPZ -> Group Output
+Give Format String an integer input called frame, and as its format the full path: /where/it/is/splat/frame_{frame:04}.spz
+Set the frame rate of the scene to the one above, and its last frame to the number of frames.
+SuperSplat plays only ply and compressed ply.
 The splats come in the same order in every file.""",
 }
 
@@ -43,6 +47,11 @@ def workshop(out: Path) -> Iterator[Path]:
         shutil.rmtree(folder, ignore_errors=True)
 
 
+AXES = {
+    False: """Axes: y points down, as is usual for these files. If it stands on its head, turn it by 180 degrees around z.
+In a program where z points up, turn it by -90 degrees around x and then by 180 degrees around z.""",
+    True: "Axes: y points up and the front faces along z, as is the rule for SPZ. Blender turns that upright by itself.",
+}
 SHINY = """
 The colours of this splat change with the direction you look from. They do not turn along with the moving parts,
 so highlights can look wrong where a part turns far.
@@ -55,8 +64,7 @@ def notes(kind: str, frames: int, fps: float, shiny: bool = False) -> str:
 
 Frames: {frames}
 Frames per second: {fps:g} (set this in the program; the files do not hold it)
-Axes: y points down, as is usual for these files. If it stands on its head, turn it by 180 degrees around z.
-In a program where z points up, turn it by -90 degrees around x instead.
+{AXES[kind == "spz"]}
 {SHINY if shiny else ""}
 How to open it
 {HOW[kind]}
@@ -81,7 +89,10 @@ def sequence(out: Path, kind: str, splat: Splat, rig: Rig, fps: float, spz_versi
             tell(t)
             write_ply(plain, at_frame(splat, rig, t))
             if kind != "ply":
-                convert(*(["--spz-version", spz_version] if kind == "spz" else []), plain, made)
+                if kind == "spz":
+                    convert("--spz-version", spz_version, plain, *SPZ_TURN, made)
+                else:
+                    convert(plain, made)
             bundle.write(plain if kind == "ply" else made, f"splat/frame_{t + 1:04d}{ENDINGS[kind]}")
 
 

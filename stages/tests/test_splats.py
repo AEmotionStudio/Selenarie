@@ -221,6 +221,18 @@ def test_a_veil_is_no_speck():
 
 
 @needs_converter
+def test_an_exported_spz_comes_back_upright(tmp_path):
+    made = make_splat(ball(2000, (0.1, 0.7, 0.2)))
+    (tmp_path / "input").mkdir()
+    splatlib.write_ply(tmp_path / "input/a.ply", made)
+    run(finish, tmp_path, "finish", {"splat": "input/a.ply"})
+    run(export, tmp_path, "export", {key: key == "spz" for key in export.FILES} | {"moving_page": False})
+    (tmp_path / "export/splat.spz").rename(tmp_path / "input/b.SPZ")
+    run(finish, tmp_path, "finish", {"splat": "input/b.SPZ"})
+    assert np.allclose(splatlib.read_ply(tmp_path / "finish/splat.ply").points(), made.points(), atol=0.001)
+
+
+@needs_converter
 def test_glass_of_a_splat_made_here_stays(tmp_path):
     # A solid body with a faint dome well above it, and a faint speck.
     points = np.vstack([ball(5000), ball(3000, (0, -3, 0)), ball(4, (3, 0, 0), 0.01)])

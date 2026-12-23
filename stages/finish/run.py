@@ -16,7 +16,7 @@ import numpy as np
 
 STAGE_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(STAGE_DIR.parent))
-from splatlib import SOLID, bounds, camera_at, convert, read_ply, seen_from, triple, write_ply  # noqa: E402
+from splatlib import SOLID, SPZ_TURN, bounds, camera_at, convert, read_ply, seen_from, triple, write_ply  # noqa: E402
 from stagelib import Stage  # noqa: E402
 
 CELLS = 96  # the finest grid on which parts are told apart, along the longest side
@@ -119,7 +119,7 @@ def main() -> None:
 
     stage.progress("read", 0.05, "Reading the splat")
     work = stage.out_dir / "work.ply"
-    convert(source, work, "--filter-nan")
+    convert(source, *(SPZ_TURN if source.suffix.lower() == ".spz" else []), work, "--filter-nan")
     splat = read_ply(work)
     if not splat.is_whole():
         raise SystemExit("finish: this file holds a point cloud or a mesh, not a Gaussian splat")

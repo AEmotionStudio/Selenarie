@@ -21,6 +21,8 @@ TO_WORLD = np.array([-1.0, -1.0, 1.0], dtype=np.float32)
 AIR = 1.08  # a little room between the splat and the edge of the picture
 SOLID = 0.1  # opacity from which a splat counts as part of the shape
 # An SPZ keeps positions in steps of 1/4096, up to 2048 from the origin.
+# By its own rules y points up in an SPZ. The converter takes it to point down, as in a PLY, when it reads or writes one.
+SPZ_TURN = ("-r", "0,0,180")
 SPZ_REACH, SPZ_SMALLEST = 2047.0, 0.1
 # The number types a PLY can hold, under both of their names.
 KINDS = {"char": "i1", "int8": "i1", "uchar": "u1", "uint8": "u1", "short": "<i2", "int16": "<i2", "ushort": "<u2", "uint16": "<u2",

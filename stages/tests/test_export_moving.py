@@ -91,7 +91,13 @@ def test_the_page_holds_the_splat_and_its_movement(tmp_path, monkeypatch):
     assert page.held["title"] == '</title><script>bad()</script> {{SPLAT}} & "me"'
     assert page.held["module"] == r'const a = "\x3C/script>\x3C!--\x3Cscript>";'
     assert gzip.decompress(base64.b64decode(page.held["motion"])) == (tmp_path / "motion/tracked.motion").read_bytes()
-    assert base64.b64decode(page.held["splat"]) == (tmp_path / "export/splat.spz").read_bytes()
+    (tmp_path / "held.spz").write_bytes(base64.b64decode(page.held["splat"]))
+    for name in ("held", "export/splat"):
+        splatlib.convert(tmp_path / f"{name}.spz", tmp_path / f"{name}.ply")
+    held, sent = (splatlib.read_ply(tmp_path / f"{name}.ply").points() for name in ("held", "export/splat"))
+    # The player turns the splat itself; a file for others has y pointing up, as the rules of SPZ say.
+    assert np.allclose(held, splatlib.read_ply(tmp_path / "finish/splat.ply").points(), atol=0.001)
+    assert np.allclose(sent, held * [-1, -1, 1], atol=0.001)
     assert "Copyright © 2025 WORLD LABS" in text and "three.js authors" in text and "FAIR Noncommercial" in text
     assert "http" not in (STAGES / "export/player.html").read_text()  # nothing is fetched
 
@@ -140,13 +146,15 @@ def test_the_smaller_kinds(tmp_path, monkeypatch, kind):
     ending = export_moving.ENDINGS[kind]
     with zipfile.ZipFile(tmp_path / "export/sequence.zip") as bundle:
         assert bundle.namelist()[1:] == [f"splat/frame_{i:04d}{ending}" for i in (1, 2, 3)]
+        about = bundle.read("about.txt").decode()
         bundle.extractall(tmp_path / "out")
     splatlib.convert(tmp_path / f"out/splat/frame_0003{ending}", tmp_path / "back.ply")
     back, meant = splatlib.read_ply(tmp_path / "back.ply").points(), at_frame(splat, rig, 2).points()
     if kind == "compressed ply":  # another order
         assert np.allclose(back.mean(0), meant.mean(0), atol=0.01)
     else:
-        assert np.allclose(back, meant, atol=0.001)
+        assert np.allclose(back, meant * [-1, -1, 1], atol=0.001)  # y points up
+        assert "y points up" in about and "Import SPZ" in about
 
 
 def test_what_does_not_fit_is_said(tmp_path, monkeypatch):

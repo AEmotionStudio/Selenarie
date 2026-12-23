@@ -42,14 +42,14 @@ key = "glb"
 file = "splat.glb"
 label = "GLB"
 kind = "file"
-description = "The splat inside a glTF file, for programs that know the KHR_gaussian_splatting extension"
+description = "The splat inside a glTF file. For Blender 5.3 or newer, and other programs that know the KHR_gaussian_splatting extension"
 
 [[outputs]]
 key = "compressed"
 file = "splat.compressed.ply"
 label = "Compressed PLY"
 kind = "file"
-description = "A quarter of the size of the PLY. For SuperSplat and PlayCanvas"
+description = "A quarter of the size of the PLY. For SuperSplat and PlayCanvas; Blender cannot open it"
 
 [[outputs]]
 key = "collision"
@@ -123,7 +123,7 @@ choices = ["3", "4"]
 label = "SPZ version"
 help = """
 3: read by nearly every program.
-4: newer; some programs cannot open it yet."""
+4: newer; some programs cannot open it yet, Blender 5.3.0 among them."""
 
 [[settings]]
 key = "moving_page"
@@ -142,7 +142,7 @@ help = """
 Only for a splat that moves. A zip with numbered files; the sizes are for 262,144 splats.
 ply: about 15 MB a frame. For SuperSplat and Unreal (OpenSplat4D).
 compressed ply: about 4 MB a frame. Only for SuperSplat.
-spz: about 3.5 MB a frame. For programs that read numbered SPZ files."""
+spz: about 3.5 MB a frame. For Blender 5.3 or newer, and other programs that read numbered SPZ files."""
 
 [[requires]]
 name = "Splat converter"
