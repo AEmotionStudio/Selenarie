@@ -336,7 +336,9 @@ async fn open_target(kind: Upload, name: &str, head: &[u8], dir: &FsPath) -> Res
         let wanted = kind.wanted();
         (StatusCode::UNSUPPORTED_MEDIA_TYPE, format!("That file is not {wanted}."))
     })?;
-    let mut f = tokio::fs::File::create(dir.join(&rel)).await.map_err(|e| bad(e.to_string()))?;
+    let target = dir.join(&rel);
+    tokio::fs::create_dir_all(target.parent().unwrap_or(dir)).await.map_err(|e| bad(e.to_string()))?;
+    let mut f = tokio::fs::File::create(target).await.map_err(|e| bad(e.to_string()))?;
     f.write_all(head).await.map_err(|e| bad(e.to_string()))?;
     Ok((f, rel))
 }
@@ -380,7 +382,17 @@ async fn receive(app: &App, dir: &FsPath, form: &mut Multipart) -> Result<Receiv
     let mut uploads: Vec<(Upload, String)> = Vec::new();
     while let Some(field) = form.next_field().await.map_err(|e| bad(format!("upload failed: {e}")))? {
         let field_name = field.name().unwrap_or("").to_string();
-        if let Some(kind) = Upload::from_field(&field_name) {
+        if let Some(mut kind) = Upload::from_field(&field_name) {
+            if let Upload::View(n) = &mut kind {
+                if !app.hub.takes_views() {
+                    return Err(bad("Several photos of one person cannot be used here: the stage that reads them is missing."));
+                }
+                let before = uploads.iter().filter(|(k, _)| matches!(k, Upload::View(_))).count();
+                if before == jobs::MOST_VIEWS {
+                    return Err(bad(format!("At most {} photos of one person can be used.", jobs::MOST_VIEWS + 1)));
+                }
+                *n += before as u8;
+            }
             if kind == Upload::Video && !app.hub.takes_videos() {
                 return Err(bad("Videos cannot be used here: the stage that reads them is missing."));
             }

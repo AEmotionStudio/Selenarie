@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import Settings from "./Settings.svelte";
-  import { bulkyOf, cancelJob, continueJob, deleteJob, fileUrl, fitting, formatBytes, formatSeconds, ownVideo, photoOf, renameJob, rerunJob, runs, slimJob, swapPrevious, type Job, type Manifest, type Params } from "./api";
+  import { bulkyOf, cancelJob, continueJob, deleteJob, fileUrl, fitting, formatBytes, formatSeconds, ownVideo, PEOPLE, photoOf, renameJob, rerunJob, runs, slimJob, swapPrevious, type Job, type Manifest, type Params } from "./api";
 
   let {
     job,
@@ -44,8 +44,8 @@
   });
   // A still splat has no steps for moving, and a job made from a photo never draws a picture: those are left out.
   const listed = (m: Manifest) => (m.switch || m.with || m.name === "concept" ? runs(m, job.params) && !job.stages[m.name]?.skipped : true);
-  /** Another seed changes nothing in a video of the user's own. */
-  const hasSeed = (m: Manifest) => m.settings.some((s) => s.key === "seed") && !(m.name === "drive" && ownVideo(job.params));
+  /** Another seed changes nothing in a video of the user's own, nor in a person. */
+  const hasSeed = (m: Manifest) => m.settings.some((s) => s.key === "seed") && !(m.name === "drive" && ownVideo(job.params)) && !(m.name === "splat" && job.params.splat?.model === PEOPLE);
   // Finished, but a stage has a doubt about its result: say so instead of a plain "Done".
   const doubtful = $derived(job.status === "done" && stages.some((m) => job.stages[m.name]?.warnings?.length));
   // What the licences of the models that made it allow.

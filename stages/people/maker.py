@@ -1,0 +1,79 @@
+"""LHM++: one to eight cut-out pictures of a person -> a splat of that person, standing. Started by stages/splat/run.py.
+
+    .venv/bin/python maker.py <out.ply> <relaxed|apart> <picture.png> ...
+
+Runs in an environment of its own, offline, and opens no pickle file (see safefiles.py). LHM++'s code prints a lot;
+the lines meant for the caller start with "@@" and are JSON.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+HERE = Path(__file__).resolve().parent
+CODE = HERE / "vendor" / "LHM-plusplus"
+WEIGHTS = HERE.parent.parent / "models" / "people" / "LHMPP-700M-PixelShuffle"
+# Turns at the hips and shoulders in radians, away from standing straight with the arms held out sideways. With the
+# legs apart, as LHM++ itself writes its splats, a long dress is torn into two trouser legs.
+STANCES = {"relaxed": (0.0, 0.9), "apart": (0.26, 0.52)}
+HIPS, SHOULDERS = (0, 1), (15, 16)  # left and right in SMPL-X's list of 21 joints
+
+
+def tell(**facts) -> None:
+    print("@@" + json.dumps(facts), flush=True)
+
+
+def load():
+    """LHM++ on the graphics card, with its export script and its configuration."""
+    os.chdir(CODE)  # it finds its files from here
+    sys.path[:0] = [str(CODE), str(HERE / "stand-ins"), str(HERE)]
+    os.environ.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", APP_ENABLED="1", APP_TYPE="infer.human_lrm_a4o",
+                      APP_MODEL_NAME=WEIGHTS.name, NUMBA_THREADING_LAYER="omp")
+    import safefiles
+
+    spec = importlib.util.spec_from_file_location("to_gs_ply", CODE / "scripts" / "inference" / "to_gs_ply.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    safefiles.guard()
+    from accelerate import PartialState
+    from core.models.encoders.dinov2_wrapper import Dinov2Wrapper
+    from omegaconf import OmegaConf
+
+    PartialState()
+    build = Dinov2Wrapper._build_dinov2
+    # The picture reader is part of LHM++'s weights; its code would download it once more.
+    Dinov2Wrapper._build_dinov2 = staticmethod(lambda name, modulation_dim=None, pretrained=True: build(name, modulation_dim=modulation_dim, pretrained=False))
+    model = script.build_app_model(SimpleNamespace(model_name=str(WEIGHTS)))
+    model.eval()
+    model.cuda()
+    return model, script, OmegaConf.load(CODE / "configs" / "train" / "LHMPP-pixelshuffle.yaml")
+
+
+def main() -> None:
+    out, stance, *pictures = sys.argv[1:]
+    out, pictures = Path(out).resolve(), [Path(p).resolve() for p in pictures]
+    hip, shoulder = STANCES[stance]
+    tell(step="load", fraction=0.05, message="Loading LHM++")
+    import numpy as np
+    import torch
+    from PIL import Image
+
+    model, script, config = load()
+    tell(step="make", fraction=0.6, message="Making the person" if len(pictures) == 1 else f"Making the person from {len(pictures)} photos")
+    seen = np.stack([np.asarray(Image.open(p).convert("RGB")) for p in pictures])
+    seen = torch.from_numpy(seen / 255.0).permute(0, 3, 1, 2).float().cuda()
+    moment = script._build_synthetic_motion_seq(config)
+    pose = moment["smplx_params"]["body_pose"]
+    for joints, turn in ((HIPS, hip), (SHOULDERS, -shoulder)):
+        pose[..., joints[0], 2], pose[..., joints[1], 2] = turn, -turn
+    script.run_tpose_export(model, seen, moment, "cuda", str(out), export_animation_pose=True)
+    tell(step="made", fraction=0.95, message="Placing the splat", gpu_mib=torch.cuda.max_memory_reserved() // 2**20)
+
+
+if __name__ == "__main__":
+    main()

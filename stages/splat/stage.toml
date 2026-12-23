@@ -28,12 +28,24 @@ description = "The picture as it was framed for the model"
 key = "model"
 type = "string"
 default = "auto"
-choices = ["auto", "idol", "triposplat"]
+choices = ["auto", "idol", "triposplat", "lhmpp"]
 label = "Splat model"
 help = """
 auto: the first of these that you have set up.
 idol: Idol. Handles real photos as well as drawn pictures.
-triposplat: TripoSplat. The model Idol was built from."""
+triposplat: TripoSplat. The model Idol was built from.
+lhmpp: LHM++. For people and human-like characters only; takes up to eight photos of the same one. It stands them up in a pose of its own. For non-commercial use."""
+
+[[settings]]
+key = "stance"
+type = "string"
+default = "relaxed"
+choices = ["relaxed", "apart"]
+label = "How the person stands"
+help = """
+Only for lhmpp.
+relaxed: feet under the hips, arms lowered. Keeps long dresses and skirts whole.
+apart: legs and arms spread, which keeps them apart when the person is to move a lot."""
 
 [[settings]]
 key = "gaussians"
@@ -53,6 +65,15 @@ label = "Room around the object"
 help = """
 roomy: black space around it, so that nothing is cut off.
 close: the object nearly fills the picture, as the authors of Idol advise for drawings. Feet, heads and tips came out cut off, foggy or bent more often in our tests."""
+
+[[settings]]
+key = "sharper_face"
+type = "bool"
+default = true
+label = "Sharper face"
+help = """
+Makes the head a second time from a close-up out of the photo, and puts it on the body. It takes about twice as long.
+Used only when a human or human-like face is found that is small in the photo, as in a full-length picture. Animals keep the head they have, and the back of the head stays as it was."""
 
 [[settings]]
 key = "steps"
@@ -109,3 +130,7 @@ when = "model=idol"
 [[requires]]
 model = "triposplat"
 when = "model=triposplat"
+
+[[requires]]
+model = "lhmpp"
+when = "model=lhmpp"

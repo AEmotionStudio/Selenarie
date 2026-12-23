@@ -51,6 +51,9 @@ enum Cmd {
         /// PNG, JPEG or WebP photo.
         #[arg(conflicts_with_all = ["prompt", "splat"])]
         image: Option<PathBuf>,
+        /// Up to seven more photos of the same person, taken from other sides (needs the model lhmpp).
+        #[arg(num_args = 0..=jobs::MOST_VIEWS, requires = "image")]
+        more: Vec<PathBuf>,
         /// Describe the object instead of giving a photo; a picture is drawn from it first.
         #[arg(long, conflicts_with_all = ["splat", "video"])]
         prompt: Option<String>,
@@ -385,7 +388,7 @@ async fn run(cli: Cli) -> Result<ExitCode, String> {
             println!("{} {}", term::green("Freed"), term::bytes(total));
             Ok(ExitCode::SUCCESS)
         }
-        Cmd::Run { image, prompt, video, splat, name, preset, set, review } => {
+        Cmd::Run { image, more, prompt, video, splat, name, preset, set, review } => {
             let base = match &preset {
                 None => Map::new(),
                 Some(name) => {
@@ -402,7 +405,8 @@ async fn run(cli: Cli) -> Result<ExitCode, String> {
                 None => None,
             };
             let (id, dir) = hub.new_job_dir()?;
-            let given = [(Upload::Image, image.clone()), (Upload::Splat, splat.clone()), (Upload::Video, video.clone())];
+            let mut given = vec![(Upload::Image, image.clone()), (Upload::Splat, splat.clone()), (Upload::Video, video.clone())];
+            given.extend((1..).zip(&more).map(|(n, path)| (Upload::View(n), Some(path.clone()))));
             let mut uploads = Vec::new();
             for (kind, path) in given {
                 if let Some(path) = path {

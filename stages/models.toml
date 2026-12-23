@@ -170,6 +170,28 @@ downloads = [
 ]
 
 [[model]]
+id = "lhmpp"
+title = "LHM++"
+use = "Makes the splat of a person or human-like character, from one to eight photos"
+step = "Splat"
+size_gb = 7.6
+licence = "Apache-2.0, with SMPL-X and FLAME files for non-commercial use"
+url = "https://github.com/aigc3d/LHM-plusplus"
+terms = "noncommercial"
+instead = "Idol, with Sharper face on. It takes one photo."
+note = "LHM++ is Apache-2.0. It cannot run without the body models SMPL-X and FLAME, which are for non-commercial research only; so are the people made with it. The files come from the authors' own download and are turned into safetensors before anything opens them."
+files = [
+  "stages/people/vendor/LHM-plusplus/scripts/inference/to_gs_ply.py",
+  "stages/people/vendor/LHM-plusplus/pretrained_models/human_model_files/smplx/SMPLX_NEUTRAL.npz.safetensors",
+  "models/people/LHMPP-700M-PixelShuffle/model.safetensors",
+  "models/people/pretrained_models/voxel_grid/cano_1_volume.npz.safetensors",
+  "models/people/pretrained_models/dense_sample_points/1_160000.ply",
+]
+run = ["scripts/setup-people.sh"]
+env = "stages/people/.venv"
+env_gb = 6.3
+
+[[model]]
 id = "actionmesh"
 title = "ActionMeshV2"
 use = "Makes a splat follow a video"

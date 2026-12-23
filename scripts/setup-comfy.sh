@@ -33,6 +33,9 @@ uv pip install --python "$PY" --constraint "$ROOT/scripts/versions/comfy.txt" "t
 uv pip install --python "$PY" --constraint "$ROOT/scripts/versions/comfy.txt" -r "$COMFY/requirements.txt" \
   "torch==$TORCH_VERSION" "torchvision==$TORCHVISION_VERSION" --extra-index-url "$TORCH_INDEX"
 
+# For the face finder of the splat step.
+"$PY" -c 'import cv2' 2>/dev/null || uv pip install --python "$PY" --constraint "$ROOT/scripts/versions/comfy.txt" opencv-python-headless
+
 say "Model search paths"
 section() { # name, folder
   echo "$1:"

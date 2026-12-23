@@ -169,10 +169,15 @@ export function photoOf(job: Job): string | null {
 export const ownVideo = (settings: Params) => settings.drive?.source === "video";
 export const sameVideo = (settings: Params) => ownVideo(settings) && !!settings.drive?.video && settings.drive.video === settings.cutout?.image;
 
+/** The splat model for people, and how many photos of one person it takes. */
+export const PEOPLE = "lhmpp";
+export const MOST_PHOTOS = 8;
+
 /** A stage for the form: what the page sets in its own way, or what does nothing in such a job, is not shown. */
 export function fitting(m: Manifest, settings: Params): Manifest {
   let out: string[] = [];
   if (m.name === "cutout" && !isVideo(settings.cutout?.image)) out = ["start"];
+  if (m.name === "splat") out = settings.splat?.model === PEOPLE ? ["gaussians", "framing", "sharper_face", "steps", "guidance", "seed"] : ["stance"];
   if (m.name === "drive") out = ["source", "words", "start", ...(ownVideo(settings) ? ["model", "seed", "timeout_minutes"] : ["fps"])];
   if ((settings.drive?.source ?? "off") === "off") {
     if (m.name === "render") out = ["version", "again"];
@@ -248,6 +253,8 @@ export async function addVideo(id: string, file: File): Promise<string> {
 /** A job from a photo, a video whose first frame is the photo, a splat file, or a description (`prompt`) that is drawn into a picture first. */
 export function createJob(input: {
   image?: File | null;
+  /** More photos of the same person. */
+  views?: File[];
   splat?: File | null;
   video?: File | null;
   prompt?: string;
@@ -261,6 +268,7 @@ export function createJob(input: {
   form.append("name", input.name);
   if (input.review) form.append("review", "1");
   if (input.image) form.append("image", input.image);
+  for (const view of input.views ?? []) form.append("view", view);
   if (input.prompt) form.append("prompt", input.prompt);
   if (input.splat) form.append("splat", input.splat);
   if (input.video) form.append("video", input.video);

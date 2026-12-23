@@ -24,7 +24,7 @@ pub struct Setting {
     pub label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub help: Option<String>,
-    /// The file of the user's this path setting takes: "image", "splat" or "video" (see `Upload` in jobs.rs).
+    /// The file of the user's this path setting takes: "image", "splat", "video" or "views" (see `Upload` in jobs.rs).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
     /// Set by the page in its own way, so the settings form leaves it out.

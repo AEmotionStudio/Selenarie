@@ -4,12 +4,12 @@ Photo to Gaussian splat, on your own computer. Drop in a photo, or describe some
 
 Selenarie is *selenite*, a pale crystal named after the moon, and *reverie*. It is the sister of Anazurie, which makes textured 3D models.
 
-**This is an early version.** It makes single objects, animals and characters from one photo, and can make them move. Models made for people and for whole places are planned.
+**This is an early version.** It makes single objects and animals from one photo, people from one to eight, and can make them move. Whole places are planned.
 
 ## What it does
 
 1. **Cuts the object out** of its background (BEN3 or BiRefNet).
-2. **Makes the splat** (Idol or TripoSplat). The sides the photo does not show are the model's guess; another seed gives another guess.
+2. **Makes the splat** (Idol or TripoSplat). The sides the photo does not show are the model's guess; another seed gives another guess. **People** have a model of their own, LHM++, which can use several photos. Without it, in a full-length picture of a person or character the face is only a small patch, so the head is made again from a close-up and put on the body (**Sharper face**).
 3. **Cleans and places it:** removes loose specks, turns the side in the photo to the front, and gives it a size in metres.
 4. **Makes it move**, if you like: as you describe in a sentence, or as in a video of yours. Your splat keeps its detail; only its parts move.
 5. **Films it:** a turntable, a swing, a rise, a push in, or a path through camera positions you save in the viewer. MP4, or WebM, ProRes and PNG with a transparent background.
@@ -23,6 +23,7 @@ In the viewer you can cut parts away with a lasso or a box, and compare two spla
 - 16 GB of memory should be enough for photos; drawing from a description needs more.
 - About 7 GB of disk space for the programs and 4 GB for the smallest set of models.
 - For moving splats, 32 GB of memory and about 20 GB more disk space (14 GB of models and 6 GB of programs), and another 37 GB to describe the movement in words. The graphics card should be free of other work.
+- For people, 14 GB more disk space (8 GB of models and 6 GB of programs).
 - `git`, `uv`, `node`, `pnpm`, `ffmpeg` and Rust.
 
 ## Start
@@ -58,11 +59,28 @@ scripts/studio.sh run photo.png --video clip.mp4
 scripts/studio.sh animate <job> --words "it nods slowly"  # a splat you already made
 ```
 
+## People
+
+Choose **Person** on the page and give one to eight photos of the same person in the same clothes. One is enough; more from other sides give the real back and a better likeness. The pose in the photos does not matter, because LHM++ stands the person up in a pose of its own.
+
+- It needs about 8.5 GB free on the graphics card and takes about half a minute.
+- It is made for people and human-like characters. Animals come out with human faces and limbs; use *Object or animal* for them.
+- Long dresses stay whole when the person stands *relaxed*. Choose *apart* under **Splat settings** when arms and legs are to move a lot.
+- The person cannot follow a video that starts in another pose. Say the movement in words instead.
+- **LHM++ needs the body models SMPL-X and FLAME, which are for non-commercial research only, and so are the people made with it.** Its support files come as pickle files, which can run code when opened. The setup reads only the numbers in them and turns them into safetensors; nothing else is opened.
+
+```sh
+scripts/studio.sh run front.png side.png back.png        # several photos of one person
+scripts/studio.sh run photo.png --set splat.model=lhmpp  # one photo
+```
+
 ## Good photos
 
 One whole object, sharp, in even light, with nothing in front of it. Light and shadow in the photo stay on the splat. Clear glass comes out foggy.
 
 If feet, heads or tips are missing or foggy, check that **Room around the object** is *roomy*, or try another seed.
+
+For people and characters a large photo helps: the face is taken from it at full size, and a face of a few dozen pixels stays vague.
 
 ## Using the results
 
@@ -87,4 +105,4 @@ stages/comfy/.venv/bin/python -m pytest stages/tests     # needs: uv pip install
 
 ## Licence
 
-GPL-3.0 (see `LICENSE`). The models, ComfyUI and the converter are separate works under their own licences and are not included.
+GPL-3.0 (see `LICENSE`). The models, ComfyUI and the converter are separate works under their own licences and are not included. The face finder in `stages/assets` is YuNet by Shiqi Yu, under the MIT licence.

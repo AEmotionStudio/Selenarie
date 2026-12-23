@@ -17,6 +17,13 @@ kind = "image"
 description = "The object with a transparent background"
 
 [[outputs]]
+key = "all"
+file = "all.png"
+label = "All cut-outs"
+kind = "image"
+description = "Every photo of the person without its background"
+
+[[outputs]]
 key = "photo"
 file = "photo.png"
 label = "First frame"
@@ -47,6 +54,13 @@ type = "path"
 role = "image"
 label = "Photo"
 help = "Path inside the job folder. Leave empty to use the first image in input/."
+
+[[settings]]
+key = "views"
+type = "path"
+role = "views"
+label = "More photos of the same person"
+help = "A folder inside the job folder. Each is cut out as well."
 
 [[settings]]
 key = "start"

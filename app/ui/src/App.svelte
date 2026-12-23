@@ -23,6 +23,8 @@
     type Job,
     type Manifest,
     type ModelList,
+    MOST_PHOTOS,
+    PEOPLE,
     type Params,
     type Preset,
   } from "./lib/api";
@@ -66,6 +68,13 @@
   const canMove = $derived(stages.some((m) => m.name === "drive"));
   // What the server will set for a job from a video; the form and the check box go by it.
   const FROM_VIDEO: Params = { cutout: { image: "input/video.mp4" }, drive: { source: "video", video: "input/video.mp4" } };
+  // People have a model of their own, which takes several photos of the same person.
+  const canPeople = $derived(!!stages.find((m) => m.name === "splat")?.settings.find((s) => s.key === "model")?.choices?.includes(PEOPLE));
+  const asPerson = $derived(canPeople && (source === "photos" || source === "text") && params.splat?.model === PEOPLE);
+  function choosePerson(person: boolean) {
+    const { model: _, ...rest } = params.splat ?? {};
+    params = { ...params, splat: person ? { ...rest, model: PEOPLE } : rest };
+  }
   const given = $derived(source === "video" ? FROM_VIDEO : {});
   const kind = $derived(source === "splat" ? "import" : "object");
   const serving = $derived(stages.filter((m) => !m.kinds?.length || m.kinds.includes(kind)));
@@ -77,9 +86,9 @@
     (source === "text"
       ? serving.map((m) => (m.name === "concept" ? { ...m, settings: m.settings.filter((s) => s.key !== "enabled" && s.key !== "prompt") } : m))
       : serving.filter((m) => m.name !== "concept")
-    ).flatMap((m) => ((m.switch || m.with) && !runs(m, given) ? [] : [fitting(m, given)])),
+    ).flatMap((m) => ((m.switch || m.with) && !runs(m, given) ? [] : [fitting(m, laidOver(params, given))])),
   );
-  const ready = $derived(source === "text" ? prompt.trim().length > 0 : source === "splat" ? !!splatFile : source === "video" ? !!videoFile : photos.length > 0);
+  const ready = $derived(source === "text" ? prompt.trim().length > 0 : source === "splat" ? !!splatFile : source === "video" ? !!videoFile : photos.length > 0 && !(asPerson && photos.length > MOST_PHOTOS));
 
   const isImage = (file: File) => /^image\/(png|jpeg|webp)$/.test(file.type);
   const selected = $derived(jobs.find((j) => j.id === selectedId) ?? null);
@@ -344,6 +353,15 @@
     problem = "";
     const batch = photos;
     try {
+      if (asPerson) {
+        const [image, ...views] = batch;
+        const job = await createJob({ image, views, name: image.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Untitled", params, review });
+        upsert(job);
+        selectedId = job.id;
+        pick = null;
+        photos = photos.filter((p) => !batch.includes(p));
+        return;
+      }
       for (const image of batch) {
         const job = await createJob({
           image,
@@ -456,14 +474,25 @@
       <div class="group source" role="group" aria-label="Start from">
         <button type="button" class:on={source === "photos"} onclick={() => (source = "photos")}>Photos</button>
         <button type="button" class:on={source === "text"} onclick={() => (source = "text")}>Words</button>
-        {#if canMove}<button type="button" class:on={source === "video"} onclick={() => (source = "video")}>Video</button>{/if}
+        {#if canMove}<button type="button" class:on={source === "video"} onclick={() => {
+          // The people model has a pose of its own, and could not follow the video.
+          if (asPerson) choosePerson(false);
+          source = "video";
+        }}>Video</button>{/if}
         <button type="button" class:on={source === "splat"} onclick={() => (source = "splat")}>Splat</button>
+      </div>
+    {/if}
+
+    {#if canPeople && (source === "photos" || source === "text")}
+      <div class="group source" role="group" aria-label="What it is">
+        <button type="button" class:on={!asPerson} aria-pressed={!asPerson} onclick={() => choosePerson(false)}>Object or animal</button>
+        <button type="button" class:on={asPerson} aria-pressed={asPerson} onclick={() => choosePerson(true)}>Person</button>
       </div>
     {/if}
 
     {#if source === "text"}
       <label class="describe">
-        <span>Describe the object</span>
+        <span>{asPerson ? "Describe the person" : "Describe the object"}</span>
         <textarea
           bind:value={prompt}
           rows="4"
@@ -554,9 +583,14 @@
         }}
       />
       <strong>Drop photos here</strong>
-      <span>or click to choose. Each photo becomes one splat.</span>
+      <span>or click to choose. {asPerson ? `Up to ${MOST_PHOTOS} photos of the same person.` : "Each photo becomes one splat."}</span>
     </label>
-    <p class="tip">Best results: one whole object, sharp, in even light. Shadows and highlights in the photo stay on the splat, and the sides you cannot see are guessed.</p>
+    {#if asPerson}
+      <p class="tip">One photo works. More from other sides, in the same clothes, give the real back and a better likeness. The pose does not matter: the person is stood up straight. For people and human-like characters; animals turn out human.</p>
+      {#if photos.length > MOST_PHOTOS}<p class="problem">That is {photos.length} photos; {MOST_PHOTOS} at most. Remove some.</p>{/if}
+    {:else}
+      <p class="tip">Best results: one whole object, sharp, in even light. Shadows and highlights in the photo stay on the splat, and the sides you cannot see are guessed.</p>
+    {/if}
 
     {#if photos.length === 1}
       {@const photo = photos[0]}
@@ -606,7 +640,9 @@
           bind:value={presetName}
           onchange={() => {
             // A preset replaces whatever was changed by hand; it can be adjusted afterwards.
+            const person = asPerson;
             params = structuredClone($state.snapshot(preset?.settings ?? {})) as Params;
+            if (person) choosePerson(true);
           }}
         >
           <option value="">Standard</option>
@@ -623,7 +659,7 @@
     <div class="go">
     {#if cannot}<p class="problem">{cannot} cannot run yet; the notice above says why.</p>{/if}
     <button type="button" class="primary start" disabled={!ready || sending || !!cannot} onclick={start}>
-      {sending ? "Sending…" : source === "photos" && photos.length > 1 ? `Make ${photos.length} splats` : source === "splat" ? "Open splat" : source === "video" ? "Make moving splat" : "Make splat"}
+      {sending ? "Sending…" : source === "photos" && !asPerson && photos.length > 1 ? `Make ${photos.length} splats` : source === "splat" ? "Open splat" : source === "video" ? "Make moving splat" : "Make splat"}
     </button>
     {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
     </div>

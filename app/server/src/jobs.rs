@@ -313,12 +313,27 @@ pub enum Upload {
     Splat,
     /// How it should move. On its own it starts a job as well: its first frame is then the photo.
     Video,
+    /// One more photo of the person in the photo, with its number: 1 for the first one after it.
+    View(u8),
 }
+
+/// How many more photos of the same person a job takes, and where they are kept.
+pub const MOST_VIEWS: usize = 7;
+const VIEWS: &str = "input/views";
+/// What makes a splat from several photos, unless the job says otherwise.
+const FOR_VIEWS: (&str, &str, &str) = ("splat", "model", "lhmpp");
 
 /// Whether a job can start from these files, with or without a description.
 pub fn check_start(uploads: &[Upload], prompt: bool) -> Result<(), String> {
     let video = uploads.contains(&Upload::Video);
-    match uploads.iter().filter(|u| **u != Upload::Video).count() + usize::from(prompt) {
+    let views = uploads.iter().filter(|u| matches!(u, Upload::View(_))).count();
+    if views > MOST_VIEWS {
+        return Err(format!("At most {} photos of one person can be used.", MOST_VIEWS + 1));
+    }
+    if views > 0 && !uploads.contains(&Upload::Image) {
+        return Err("More photos of a person need a first one, sent as the photo.".into());
+    }
+    match uploads.iter().filter(|u| matches!(u, Upload::Image | Upload::Splat)).count() + usize::from(prompt) {
         0 if !video => Err("A photo, a description, a video or a splat file is required.".into()),
         1 if video && prompt => Err("A drawn picture never has the pose a video starts in. Give the video alone, or say in words how it should move.".into()),
         0 | 1 => Ok(()),
@@ -332,6 +347,7 @@ impl Upload {
             "image" => Some(Upload::Image),
             "splat" => Some(Upload::Splat),
             "video" => Some(Upload::Video),
+            "view" => Some(Upload::View(1)),
             _ => None,
         }
     }
@@ -342,13 +358,14 @@ impl Upload {
             Upload::Image => "image",
             Upload::Splat => "splat",
             Upload::Video => "video",
+            Upload::View(_) => "views",
         }
     }
 
     /// The kind of job that starts from this file.
     pub fn job_kind(self) -> &'static str {
         match self {
-            Upload::Image | Upload::Video => OBJECT,
+            Upload::Image | Upload::Video | Upload::View(_) => OBJECT,
             Upload::Splat => "import",
         }
     }
@@ -356,7 +373,7 @@ impl Upload {
     /// What to call it when a file of another type was sent.
     pub fn wanted(self) -> &'static str {
         match self {
-            Upload::Image => "a PNG, JPEG or WebP image",
+            Upload::Image | Upload::View(_) => "a PNG, JPEG or WebP image",
             Upload::Splat => "a Gaussian splat (PLY, SPZ, SOG, SPLAT or KSPLAT)",
             Upload::Video => "a video (MP4, MOV, WebM or GIF)",
         }
@@ -364,7 +381,7 @@ impl Upload {
 
     pub fn max_bytes(self) -> u64 {
         match self {
-            Upload::Image => 64 * 1024 * 1024,
+            Upload::Image | Upload::View(_) => 64 * 1024 * 1024,
             Upload::Splat | Upload::Video => 1024 * 1024 * 1024,
         }
     }
@@ -375,6 +392,7 @@ impl Upload {
             Upload::Image => sniff_image(head).map(|e| format!("input/image.{e}")),
             Upload::Splat => sniff_splat(file_name, head).map(|e| format!("input/splat.{e}")),
             Upload::Video => sniff_video(head).map(|e| format!("input/video.{e}")),
+            Upload::View(n) => sniff_image(head).map(|e| format!("{VIEWS}/{n}.{e}")),
         }
     }
 }
@@ -528,8 +546,15 @@ impl Hub {
         let rel = kind
             .target(name, &head[..n])
             .ok_or_else(|| format!("{}: not an accepted file type", source.display()))?;
-        std::fs::copy(source, dir.join(&rel)).map_err(|e| e.to_string())?;
+        let target = dir.join(&rel);
+        std::fs::create_dir_all(target.parent().unwrap_or(dir)).map_err(|e| e.to_string())?;
+        std::fs::copy(source, target).map_err(|e| e.to_string())?;
         Ok(rel)
+    }
+
+    /// True when a job can be given several photos of one person (the cut-out stage reads them).
+    pub fn takes_views(&self) -> bool {
+        self.manifests.iter().any(|m| m.settings.iter().any(|s| s.role.as_deref() == Some(Upload::View(1).role())))
     }
 
     /// True when jobs can be started from a description (the concept stage is installed).
@@ -571,12 +596,14 @@ impl Hub {
     /// (already passed through [`clean_prompt`]) the concept stage draws the
     /// picture and every stage that reads the photo reads that picture instead.
     pub fn register(&self, id: &str, name: &str, mut params: Map<String, Value>, uploads: &[(Upload, String)], prompt: Option<&str>, review: bool) -> Job {
-        let start = uploads.iter().find(|(upload, _)| *upload != Upload::Video).or(uploads.first());
+        let start = uploads.iter().find(|(upload, _)| matches!(upload, Upload::Image | Upload::Splat)).or(uploads.first());
         let kind = start.map_or(OBJECT, |(upload, _)| upload.job_kind());
         let by_role = |role: &str| -> Vec<(String, String)> {
             let of = |m: &Manifest| m.settings.iter().filter(|s| s.role.as_deref() == Some(role)).map(|s| (m.name.clone(), s.key.clone())).collect::<Vec<_>>();
             self.manifests.iter().flat_map(of).collect()
         };
+        let (stage, key, model) = FOR_VIEWS;
+        let chosen = params.get(stage).and_then(|p| p.get(key)).and_then(Value::as_str).is_some_and(|v| v != "auto");
         let mut set = |stage: &str, key: &str, value: Value| {
             if self.manifest(stage).is_some_and(|m| m.setting(key).is_some()) {
                 let entry = params.entry(stage.to_string()).or_insert_with(|| Value::Object(Map::new()));
@@ -586,12 +613,17 @@ impl Hub {
             }
         };
         for (upload, rel) in uploads {
+            // All further photos go by their folder.
+            let path = if matches!(upload, Upload::View(_)) { VIEWS } else { rel };
             for (stage, key) in by_role(upload.role()) {
-                set(&stage, &key, Value::String(rel.clone()));
+                set(&stage, &key, Value::String(path.to_string()));
             }
             if *upload == Upload::Video {
                 set("drive", "source", Value::String("video".into()));
             }
+        }
+        if !chosen && uploads.iter().any(|(upload, _)| matches!(upload, Upload::View(_))) {
+            set(stage, key, Value::String(model.into()));
         }
         // Started from a video alone: the cut-out takes the photo from it.
         if let Some((Upload::Video, rel)) = start {
@@ -1880,6 +1912,7 @@ mod tests {
         assert_eq!(Upload::Image.target("a.png", b"plain text"), None);
         assert_eq!(Upload::from_field("splat"), Some(Upload::Splat));
         assert_eq!(Upload::from_field("splat/../x"), None);
+        assert_eq!(Upload::View(3).target("../../x.sh", b"\x89PNG\r\n\x1a\n"), Some("input/views/3.png".into()));
     }
 
     /// A hub with the stages of a moving splat: finish, drive, motion, render and export. Drive has a pause and says that
@@ -2089,12 +2122,42 @@ mod tests {
     }
 
     #[test]
+    fn more_photos_go_to_the_model_for_people() {
+        let first = hub("views");
+        let root = first.root.clone();
+        drop(first);
+        for (from, to, setting) in [("one", "cutout", "key = \"views\"\ntype = \"path\"\nrole = \"views\""), ("two", "splat", "key = \"model\"\ntype = \"string\"\ndefault = \"auto\"")] {
+            let folder = root.join("stages").join(to);
+            std::fs::rename(root.join("stages").join(from), &folder).unwrap();
+            let text = std::fs::read_to_string(folder.join("stage.toml")).unwrap();
+            let text = text.replace(&format!("name = \"{from}\""), &format!("name = \"{to}\"")).replacen("[[settings]]", &format!("[[settings]]\n{setting}\n[[settings]]"), 1);
+            std::fs::write(folder.join("stage.toml"), text.replace("from = \"one\"", "from = \"cutout\"").replace("from = \"two\"", "from = \"splat\"")).unwrap();
+        }
+        let hub = open_again(&root);
+        assert!(hub.takes_views());
+        let start = |given: Value| {
+            let (id, dir) = hub.new_job_dir().unwrap();
+            let photo = dir.join("mine.png");
+            std::fs::write(&photo, b"\x89PNG\r\n\x1a\n").unwrap();
+            let uploads: Vec<_> = [Upload::View(1), Upload::Image].into_iter().map(|kind| (kind, hub.import_file(&dir, kind, &photo).unwrap())).collect();
+            assert!(dir.join("input/views/1.png").is_file());
+            hub.register(&id, "p", settings(given), &uploads, None, false).params
+        };
+        let made = start(serde_json::json!({}));
+        assert_eq!((made["cutout"]["views"].as_str(), made["splat"]["model"].as_str()), (Some("input/views"), Some("lhmpp")));
+        assert_eq!(start(serde_json::json!({"splat": {"model": "idol"}}))["splat"]["model"].as_str(), Some("idol"));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn what_a_job_can_start_from() {
         use Upload::*;
-        for good in [&[Image][..], &[Splat], &[Video], &[Image, Video], &[Video, Splat]] {
+        for good in [&[Image][..], &[Splat], &[Video], &[Image, Video], &[Video, Splat], &[View(1), Image, View(2)]] {
             assert!(check_start(good, false).is_ok(), "{good:?}");
         }
         assert!(check_start(&[], true).is_ok());
+        assert!(check_start(&[View(1)], false).is_err() && check_start(&[Splat, View(1)], false).is_err() && check_start(&[View(1)], true).is_err());
+        assert!(check_start(&[Image, View(1), View(2), View(3), View(4), View(5), View(6), View(7), View(8)], false).is_err());
         assert!(check_start(&[], false).is_err() && check_start(&[Image, Splat], false).is_err() && check_start(&[Image], true).is_err() && check_start(&[Video], true).is_err());
     }
 
