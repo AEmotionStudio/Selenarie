@@ -545,7 +545,8 @@
   .views {
     right: 0.6rem;
     justify-content: flex-end;
-    max-width: 55%;
+    /* Beside the tools on the left, which keep to one line. */
+    max-width: max(7.5rem, calc(100% - 22rem));
   }
   button.on {
     border-color: var(--accent);

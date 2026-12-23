@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getContext, onDestroy } from "svelte";
+  import { getContext, onDestroy, tick } from "svelte";
   import Settings from "./Settings.svelte";
   import { addVideo, fileUrl, fitting, ownVideo, rerunJob, runs, sameVideo, type Job, type Manifest, type Params } from "./api";
 
@@ -26,6 +26,7 @@
   const moving = $derived(runs(drive, job.params));
 
   let open = $state(false);
+  let panel = $state<HTMLElement | null>(null);
   let mode = $state<"words" | "video">("words");
   let words = $state("");
   let file = $state<File | null>(null);
@@ -61,6 +62,7 @@
     values = $state.snapshot(Object.fromEntries([drive, motion].flatMap((m) => (m ? [[m.name, kept(m)]] : [])))) as Params;
     problem = "";
     open = true;
+    tick().then(() => panel?.scrollIntoView({ block: "nearest" }));
   }
 
   async function run(changes: () => Promise<Params>) {
@@ -95,7 +97,7 @@
       {#if moving}<button type="button" disabled={sending} title="The splat stays as it is; the video and the files are made again without the movement." onclick={stop}>Back to a still splat</button>{/if}
     </div>
   {:else}
-    <div class="panel">
+    <div class="panel" bind:this={panel}>
       <div class="row" role="group" aria-label="How it should move">
         <button type="button" class:on={mode === "words"} aria-pressed={mode === "words"} onclick={() => (mode = "words")}>Say it in words</button>
         <button type="button" class:on={mode === "video"} aria-pressed={mode === "video"} onclick={() => (mode = "video")}>Follow a video</button>
@@ -150,9 +152,6 @@
 
 <style>
   .move {
-    flex: none;
-    max-height: 50%;
-    overflow-y: auto;
     font-size: 0.86rem;
   }
   .panel {
@@ -231,10 +230,5 @@
     margin-top: 0.4rem;
     color: #ff9c92;
     overflow-wrap: anywhere;
-  }
-  @media (max-width: 1100px) {
-    .move {
-      max-height: none;
-    }
   }
 </style>

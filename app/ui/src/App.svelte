@@ -1050,7 +1050,10 @@
     display: flex;
     flex-direction: column;
     gap: 0.6rem;
-    overflow: hidden;
+  }
+  /* What does not fit scrolls into view. Nothing gives way: squeezed parts would lie on top of each other. */
+  .middle > :global(*) {
+    flex: none;
   }
   .toolbar {
     display: flex;
@@ -1068,9 +1071,8 @@
     background: var(--accent-soft);
     color: var(--accent);
   }
-  .stage {
-    flex: 1;
-    min-height: 0;
+  .middle > .stage {
+    flex: 1 0 320px;
   }
   .picture {
     display: grid;
@@ -1132,8 +1134,6 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.75rem;
-    max-height: 40%;
-    overflow-y: auto;
   }
   .later button {
     margin-top: 0.4rem;
@@ -1157,7 +1157,7 @@
     section {
       overflow: visible;
     }
-    .stage {
+    .middle > .stage {
       height: 60vh;
       flex: none;
     }
