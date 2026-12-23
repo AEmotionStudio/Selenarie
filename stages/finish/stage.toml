@@ -1,0 +1,113 @@
+name = "finish"
+title = "Clean up and place"
+description = "Removes stray specks, turns the splat so that the side in the photo faces you, and gives it a size. Takes seconds and needs no model."
+order = 1
+kinds = ["object", "import"]
+command = [".venv/bin/python", "run.py"]
+
+[[inputs]]
+key = "splat"
+from = "splat"
+output = "splat"
+
+[[inputs]]
+key = "splat"
+from = "input"
+
+[[outputs]]
+key = "splat"
+file = "splat.ply"
+label = "Splat (PLY)"
+kind = "splat"
+main = true
+description = "The finished splat. Opens in Blender, SuperSplat and most splat tools"
+
+[[outputs]]
+key = "about"
+file = "splat.json"
+label = "About this splat"
+kind = "data"
+description = "Its size, its axes, how it was placed, and the model that made it"
+
+[[settings]]
+key = "clean"
+type = "string"
+default = "specks"
+choices = ["off", "specks", "one piece"]
+label = "Clean up"
+help = """
+off: keep everything.
+specks: remove small loose bits that float beside the object.
+one piece: keep only the largest connected part. Also removes real parts that touch nothing, such as a floating halo."""
+
+[[settings]]
+key = "turn"
+type = "float"
+default = 0.0
+min = -180.0
+max = 180.0
+label = "Turn (degrees)"
+help = "Turns it around its upright axis. At 0 a splat made here faces you as in the photo."
+
+[[settings]]
+key = "tilt"
+type = "float"
+default = 0.0
+min = -180.0
+max = 180.0
+label = "Tilt (degrees)"
+help = "Leans it towards you or away from you. 180 turns an imported splat that is upside down."
+
+[[settings]]
+key = "roll"
+type = "float"
+default = 0.0
+min = -180.0
+max = 180.0
+label = "Roll (degrees)"
+help = "Leans it to the side."
+
+[[settings]]
+key = "place"
+type = "string"
+default = "auto"
+choices = ["auto", "stand", "centre", "keep"]
+label = "Position"
+help = """
+auto: stand for a splat made here, keep for one you brought.
+stand: on the ground, with the middle of its base at the origin. Best for games and scenes.
+centre: its middle at the origin.
+keep: leave position and size as they are."""
+
+[[settings]]
+key = "size"
+type = "float"
+default = 1.0
+min = 0.001
+max = 1000.0
+label = "Longest side (metres)"
+help = "How large it is in a game engine or in Blender. Not used when the position is kept."
+
+[[settings]]
+key = "edits"
+type = "string"
+default = ""
+hidden = true
+label = "Parts removed by hand"
+
+[[settings]]
+key = "splat"
+type = "path"
+role = "splat"
+label = "Your own splat"
+help = "Set for you when a job starts from a splat file."
+
+[[requires]]
+name = "Splat converter"
+files = ["stages/tools/node_modules/.bin/splat-transform"]
+setup = "scripts/setup-tools.sh"
+
+[[requires]]
+name = "Python environment"
+files = ["stages/comfy/.venv/bin/python"]
+setup = "scripts/setup-comfy.sh"

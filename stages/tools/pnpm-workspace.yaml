@@ -1,0 +1,5 @@
+# webgpu ships its binaries; its build script is not needed.
+allowBuilds:
+  webgpu: false
+ignoredBuiltDependencies:
+  - webgpu

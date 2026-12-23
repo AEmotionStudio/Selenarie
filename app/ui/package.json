@@ -1,0 +1,23 @@
+{
+  "name": "studio-ui",
+  "private": true,
+  "version": "0.1.0",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "build": "vite build && vite build --config vite.player.config.ts",
+    "check": "svelte-check --tsconfig ./tsconfig.json"
+  },
+  "dependencies": {
+    "@sparkjsdev/spark": "2.4.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "@types/three": "0.187.0",
+    "svelte": "5.61.0",
+    "svelte-check": "4.8.0",
+    "typescript": "^6.0.3",
+    "vite": "8.4.2"
+  }
+}

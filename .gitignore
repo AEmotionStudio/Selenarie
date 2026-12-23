@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+target/
+node_modules/
+dist/
+/models/
+/jobs/
+/benchmark/runs/
+/stages/.setup/
+/stages/comfy/ComfyUI/
+/stages/comfy/extra_model_paths.yaml
+/stages/*/vendor/
+.env
+.env.*
+*.log

@@ -1,0 +1,21 @@
+# Named sets of settings, offered in the page and as `studio run --preset <name>`.
+
+[[preset]]
+name = "draft"
+title = "Quick look"
+description = "Fewer steps and a small video, to see whether the photo works."
+[preset.settings.splat]
+steps = 20
+[preset.settings.render]
+seconds = 3.0
+resolution = 540
+[preset.settings.export]
+sog = false
+page = false
+
+[[preset]]
+name = "dense"
+title = "Extra dense"
+description = "A million splats, for close-ups. Files are four times as large."
+[preset.settings.splat]
+gaussians = 1048576

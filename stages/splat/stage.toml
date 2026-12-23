@@ -1,0 +1,111 @@
+name = "splat"
+title = "Splat"
+description = "Turns the cut-out into a Gaussian splat, seen from all sides. The sides the photo does not show are the model's guess."
+order = 0
+kinds = ["object"]
+command = [".venv/bin/python", "run.py"]
+
+[[inputs]]
+key = "image"
+from = "cutout"
+output = "cutout"
+
+[[outputs]]
+key = "splat"
+file = "raw.ply"
+label = "Unfinished splat"
+kind = "file"
+description = "The splat as the model made it, before it is cleaned and turned"
+
+[[outputs]]
+key = "seen"
+file = "seen.png"
+label = "What the model saw"
+kind = "image"
+description = "The picture as it was framed for the model"
+
+[[settings]]
+key = "model"
+type = "string"
+default = "auto"
+choices = ["auto", "idol", "triposplat"]
+label = "Splat model"
+help = """
+auto: the first of these that you have set up.
+idol: Idol. Handles real photos as well as drawn pictures.
+triposplat: TripoSplat. The model Idol was built from."""
+
+[[settings]]
+key = "gaussians"
+type = "int"
+default = 262144
+min = 32768
+max = 1048576
+label = "Number of splats"
+help = "262144 is what the models are made for. More makes the surface denser, not more detailed, and files grow with it."
+
+[[settings]]
+key = "framing"
+type = "string"
+default = "roomy"
+choices = ["roomy", "close"]
+label = "Room around the object"
+help = """
+roomy: black space around it, so that nothing is cut off.
+close: the object nearly fills the picture, as the authors of Idol advise for drawings. Feet, heads and tips came out cut off, foggy or bent more often in our tests."""
+
+[[settings]]
+key = "steps"
+type = "int"
+default = 50
+min = 8
+max = 100
+label = "Steps"
+help = "More steps take longer. The authors use 50; 20 is much faster and nearly as good."
+
+[[settings]]
+key = "guidance"
+type = "float"
+default = 3.0
+min = 0.0
+max = 10.0
+label = "Follow the photo"
+help = "How strictly the splat follows the photo. The authors use 3. Too high gives harsh colours."
+
+[[settings]]
+key = "seed"
+type = "int"
+default = 42
+min = 0
+max = 2147483647
+label = "Seed"
+help = "The starting number for the randomness. Another number gives other hidden sides."
+
+[[settings]]
+key = "image"
+type = "path"
+role = "image"
+label = "Photo"
+help = "Used only when the cut-out is switched off; the photo then needs a transparent background."
+
+[[settings]]
+key = "timeout_minutes"
+type = "int"
+default = 20
+min = 1
+max = 240
+label = "Give up after (minutes)"
+help = "Stops this stage with an error if it has not finished after this long."
+
+[[requires]]
+name = "ComfyUI (private copy)"
+files = ["stages/comfy/ComfyUI/main.py", "stages/comfy/extra_model_paths.yaml"]
+setup = "scripts/setup-comfy.sh"
+
+[[requires]]
+model = "idol"
+when = "model=idol"
+
+[[requires]]
+model = "triposplat"
+when = "model=triposplat"

@@ -1,0 +1,155 @@
+name = "export"
+title = "Other file types"
+description = "Writes the splat for the web, for game engines and for other programs. The PLY from the step before is always there."
+order = 5
+kinds = ["object", "import"]
+command = [".venv/bin/python", "run.py"]
+reuse = true
+
+[[inputs]]
+key = "splat"
+from = "finish"
+output = "splat"
+
+[[inputs]]
+key = "motion"
+from = "motion"
+output = "tracked"
+
+[[outputs]]
+key = "spz"
+file = "splat.spz"
+label = "SPZ"
+kind = "file"
+description = "Small. For Unity, Unreal, Blender and most web viewers"
+
+[[outputs]]
+key = "sog"
+file = "splat.sog"
+label = "SOG"
+kind = "file"
+description = "The smallest. For web pages with PlayCanvas or Spark"
+
+[[outputs]]
+key = "page"
+file = "splat.html"
+label = "Web page"
+kind = "page"
+description = "One file with the splat and a viewer in it. Opens in any browser, also without internet"
+
+[[outputs]]
+key = "glb"
+file = "splat.glb"
+label = "GLB"
+kind = "file"
+description = "The splat inside a glTF file, for programs that know the KHR_gaussian_splatting extension"
+
+[[outputs]]
+key = "compressed"
+file = "splat.compressed.ply"
+label = "Compressed PLY"
+kind = "file"
+description = "A quarter of the size of the PLY. For SuperSplat and PlayCanvas"
+
+[[outputs]]
+key = "collision"
+file = "splat.collision.glb"
+label = "Collision mesh"
+kind = "file"
+description = "A simple, invisible shape for game physics"
+
+[[outputs]]
+key = "moving_page"
+file = "moving.html"
+label = "Web page that moves"
+kind = "page"
+description = "One file with the moving splat and a viewer in it. Opens in any browser, also without internet"
+
+[[outputs]]
+key = "sequence"
+file = "sequence.zip"
+label = "Splat for every frame"
+kind = "file"
+bulky = true
+description = "A numbered splat file for every frame of the movement, for programs that play them one after the other"
+
+[[settings]]
+key = "spz"
+type = "bool"
+default = true
+label = "SPZ"
+help = "For Unity, Unreal, Blender and most web viewers."
+
+[[settings]]
+key = "sog"
+type = "bool"
+default = true
+label = "SOG"
+help = "The smallest, for web pages."
+
+[[settings]]
+key = "page"
+type = "bool"
+default = true
+label = "Web page"
+help = "One HTML file to send to someone; it opens in any browser."
+
+[[settings]]
+key = "glb"
+type = "bool"
+default = false
+label = "GLB"
+help = "For programs that can read splats inside glTF; still few."
+
+[[settings]]
+key = "compressed"
+type = "bool"
+default = false
+label = "Compressed PLY"
+help = "For SuperSplat and PlayCanvas."
+
+[[settings]]
+key = "collision"
+type = "bool"
+default = false
+label = "Collision mesh"
+help = "A simple mesh that a game can use to stop things from passing through the splat."
+
+[[settings]]
+key = "spz_version"
+type = "string"
+default = "3"
+choices = ["3", "4"]
+label = "SPZ version"
+help = """
+3: read by nearly every program.
+4: newer; some programs cannot open it yet."""
+
+[[settings]]
+key = "moving_page"
+type = "bool"
+default = true
+label = "Web page that moves"
+help = "Only for a splat that moves. One HTML file to send to someone; drag to look around while it plays."
+
+[[settings]]
+key = "sequence"
+type = "string"
+default = "off"
+choices = ["off", "ply", "compressed ply", "spz"]
+label = "Splat for every frame"
+help = """
+Only for a splat that moves. A zip with numbered files; the sizes are for 262,144 splats.
+ply: about 15 MB a frame. For SuperSplat and Unreal (OpenSplat4D).
+compressed ply: about 4 MB a frame. Only for SuperSplat.
+spz: about 3.5 MB a frame. For programs that read numbered SPZ files."""
+
+[[requires]]
+name = "Splat converter"
+files = ["stages/tools/node_modules/.bin/splat-transform"]
+setup = "scripts/setup-tools.sh"
+
+[[requires]]
+name = "Python environment"
+files = ["stages/comfy/.venv/bin/python"]
+setup = "scripts/setup-comfy.sh"

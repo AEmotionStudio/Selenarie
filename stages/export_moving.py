@@ -1,0 +1,99 @@
+"""For stages/export/run.py: the files of a splat that moves."""
+
+from __future__ import annotations
+
+import base64
+import gzip
+import html
+import re
+import shutil
+import sys
+import zipfile
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "motion"))
+from movelib import at_frame  # noqa: E402
+from rig import Rig  # noqa: E402
+from splatlib import Splat, convert, write_ply  # noqa: E402
+
+MADE = "Made with ActionMeshV2, FAIR Noncommercial Research License: for non-commercial use"
+ENDINGS = {"ply": ".ply", "compressed ply": ".compressed.ply", "spz": ".spz"}
+HOW = {
+    "ply": """SuperSplat: drop the folder "splat" onto the page; it plays the files as one movement.
+Unreal Engine with OpenSplat4D: Import PLY Sequence, and choose the folder "splat".
+The splats come in the same order in every file, so a program can blend from one to the next.""",
+    "compressed ply": """SuperSplat: drop the folder "splat" onto the page; it plays the files as one movement.
+The splats come in another order in every file. For programs that blend from one file to the next, export ply instead.""",
+    "spz": """For programs and add-ons that read numbered SPZ files. SuperSplat plays only ply and compressed ply.
+The splats come in the same order in every file.""",
+}
+
+
+@contextmanager
+def workshop(out: Path) -> Iterator[Path]:
+    """A folder for what is only needed on the way. Its name is always the same, so that run.py finds what a cancelled run left."""
+    folder = out.parent / "_moving"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir()
+    try:
+        yield folder
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+SHINY = """
+The colours of this splat change with the direction you look from. They do not turn along with the moving parts,
+so highlights can look wrong where a part turns far.
+"""
+
+
+def notes(kind: str, frames: int, fps: float, shiny: bool = False) -> str:
+    """What about.txt in the zip says: all that a program or a person cannot see from the files."""
+    return f"""A splat that moves: one file for every frame, in the folder "splat".
+
+Frames: {frames}
+Frames per second: {fps:g} (set this in the program; the files do not hold it)
+Axes: y points down, as is usual for these files. If it stands on its head, turn it by 180 degrees around z.
+In a program where z points up, turn it by -90 degrees around x instead.
+{SHINY if shiny else ""}
+How to open it
+{HOW[kind]}
+
+{MADE}
+"""
+
+
+def without_normals(splat: Splat) -> Splat:
+    """Splats have no normals; the empty columns are a fifth of the file."""
+    keep = [i for i, name in enumerate(splat.names) if name not in ("nx", "ny", "nz")]
+    return Splat([splat.names[i] for i in keep], splat.rows[:, keep], splat.comments)
+
+
+def sequence(out: Path, kind: str, splat: Splat, rig: Rig, fps: float, spz_version: str, tell: Callable[[int], None]) -> None:
+    """A zip with a numbered file for every frame, made one after the other. Zipping would hardly make them smaller."""
+    splat, count = without_normals(splat), len(rig.turns)
+    with workshop(out) as held, zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as bundle:
+        plain, made = held / "frame.ply", held / f"made{ENDINGS[kind]}"
+        bundle.writestr("about.txt", notes(kind, count, fps, any(name.startswith("f_rest_") and splat.column(name).any() for name in splat.names)))
+        for t in range(count):
+            tell(t)
+            write_ply(plain, at_frame(splat, rig, t))
+            if kind != "ply":
+                convert(*(["--spz-version", spz_version] if kind == "spz" else []), plain, made)
+            bundle.write(plain if kind == "ply" else made, f"splat/frame_{t + 1:04d}{ENDINGS[kind]}")
+
+
+def page(out: Path, template: Path, player: Path, splat: Path, motion: Path, title: str) -> None:
+    """One HTML file with the splat, its movement and a viewer."""
+    text = lambda data: base64.b64encode(data).decode()  # noqa: E731
+    with workshop(out) as held:
+        small = held / "splat.spz"
+        convert("--spz-version", "3", splat, small)  # keeps the order of the splats; SOG and compressed PLY do not
+        parts = {
+            "TITLE": html.escape(title), "MADE": MADE, "SPLAT": text(small.read_bytes()), "MOTION": text(gzip.compress(motion.read_bytes(), 9)),
+            # Inside a script these would end it, or hide its end. They only occur in its texts, where \x3C is the same as <.
+            "CODE": re.sub(r"<(?=/script|script|!--)", r"\\x3C", player.read_text(), flags=re.IGNORECASE),
+        }
+    out.write_text(re.sub(r"\{\{(\w+)\}\}", lambda found: parts[found[1]], template.read_text()))

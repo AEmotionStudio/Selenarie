@@ -1,0 +1,67 @@
+name = "motion"
+title = "Motion"
+description = "Makes the finished splat follow the driving video. Your splat keeps every detail; only its parts move."
+order = 3
+kinds = ["object", "import"]
+command = [".venv/bin/python", "run.py"]
+with = "drive.source"
+memory_gb = 14
+
+[[inputs]]
+key = "frames"
+from = "drive"
+output = "frames"
+
+[[inputs]]
+key = "splat"
+from = "finish"
+output = "splat"
+
+[[outputs]]
+key = "tracked"
+file = "tracked.motion"
+label = "Moving splat"
+kind = "motion"
+main = true
+description = "The movement of your splat, for the viewer, the video and the exports"
+
+[[outputs]]
+key = "remade"
+file = "remade.zip"
+label = "Re-made frames"
+kind = "file"
+bulky = true
+description = "One new splat for every frame, as numbered SPZ files"
+
+[[settings]]
+key = "remade"
+type = "bool"
+default = false
+label = "Also make a new splat for every frame"
+help = "For movements that change the shape itself, such as cloth or an opening mouth. Softer than your splat, large, and it takes longer."
+
+[[settings]]
+key = "smoothing"
+type = "float"
+default = 0.5
+min = 0.0
+max = 1.0
+label = "Smoothing"
+help = "Takes out trembling. Too much rounds off quick movements."
+
+[[settings]]
+key = "seed"
+type = "int"
+default = 42
+min = 0
+max = 2147483647
+label = "Seed"
+help = "Another number gives a slightly different reading of the same video."
+
+[[requires]]
+name = "Film tool"
+files = ["stages/tools/node_modules/playcanvas/package.json", "stages/tools/node_modules/webgpu/package.json"]
+setup = "scripts/setup-tools.sh"
+
+[[requires]]
+model = "actionmesh"

@@ -1,0 +1,191 @@
+name = "render"
+title = "Video"
+description = "Films the splat with a moving camera. Change the move and film again as often as you like; the splat stays as it is."
+order = 4
+kinds = ["object", "import"]
+command = [".venv/bin/python", "run.py"]
+reuse = true
+
+[[inputs]]
+key = "splat"
+from = "finish"
+output = "splat"
+
+[[inputs]]
+key = "motion"
+from = "motion"
+output = "tracked"
+
+[[outputs]]
+key = "video"
+file = "video.*"
+label = "Video"
+kind = "video"
+description = "The camera move as a video"
+
+[[outputs]]
+key = "poster"
+file = "poster.png"
+label = "Still picture"
+kind = "image"
+description = "The first frame, with a transparent background when the video has one"
+
+[[outputs]]
+key = "frames"
+file = "frames.zip"
+label = "Single frames"
+kind = "file"
+description = "Every frame as a PNG"
+
+[[settings]]
+key = "enabled"
+type = "bool"
+default = true
+label = "Make a video"
+
+[[settings]]
+key = "move"
+type = "string"
+default = "turntable"
+choices = ["turntable", "swing", "rise", "push in", "by hand"]
+label = "Camera move"
+help = """
+turntable: once around it; repeats without a jump.
+swing: from side to side in front, showing mostly the side in the photo.
+rise: around it while climbing from low to high.
+push in: slowly towards it from the front.
+by hand: through the camera positions you saved in the viewer."""
+
+[[settings]]
+key = "version"
+type = "string"
+default = "tracked"
+choices = ["tracked", "re-made", "still"]
+label = "Which movement"
+help = """
+Only for a splat that moves.
+tracked: your splat, moved.
+re-made: the new splat for every frame, if you had them made in the motion step.
+still: your splat, standing still."""
+
+[[settings]]
+key = "again"
+type = "string"
+default = "start over"
+choices = ["start over", "back and forth", "stop at the end"]
+label = "When the movement ends"
+help = """
+Only for a splat that moves.
+start over: from the beginning. Jumps, unless the movement ends as it began.
+back and forth: backwards to the start, then again. Never jumps.
+stop at the end: holds the last pose."""
+
+[[settings]]
+key = "seconds"
+type = "float"
+default = 6.0
+min = 0.5
+max = 60.0
+label = "Length (seconds)"
+help = "For a splat that moves it is changed to the nearest whole number of movements, unless the movement stops at the end."
+
+[[settings]]
+key = "fps"
+type = "int"
+default = 30
+choices = [24, 25, 30, 50, 60]
+label = "Frames per second"
+
+[[settings]]
+key = "shape"
+type = "string"
+default = "square"
+choices = ["square", "wide", "tall"]
+label = "Picture shape"
+help = """
+square: 1:1.
+wide: 16:9.
+tall: 9:16, for phones."""
+
+[[settings]]
+key = "resolution"
+type = "int"
+default = 1080
+choices = [540, 720, 1080, 1440, 2160]
+label = "Shorter side (pixels)"
+
+[[settings]]
+key = "format"
+type = "string"
+default = "mp4"
+choices = ["mp4", "webm", "prores", "png"]
+label = "File type"
+help = """
+mp4: H.264; plays everywhere. No transparency.
+webm: VP9; small, for web pages. Can be transparent.
+prores: ProRes 4444 in a .mov; for editing in DaVinci Resolve, Premiere or After Effects. Can be transparent.
+png: single frames in a zip. Can be transparent."""
+
+[[settings]]
+key = "background"
+type = "string"
+default = "#101014"
+label = "Background"
+help = "A colour such as #101014, or the word transparent. An MP4 cannot be transparent."
+
+[[settings]]
+key = "height"
+type = "float"
+default = 12.0
+min = -80.0
+max = 80.0
+label = "Camera height (degrees)"
+help = "0 is level with it, higher looks down on it."
+
+[[settings]]
+key = "closeness"
+type = "float"
+default = 1.0
+min = 0.2
+max = 5.0
+label = "Closeness"
+help = "At 1 the whole splat just fits the picture during the whole move. 2 is twice as close."
+
+[[settings]]
+key = "fov"
+type = "float"
+default = 30.0
+min = 5.0
+max = 110.0
+label = "Field of view (degrees)"
+help = "Small looks like a telephoto lens, large like a wide-angle one."
+
+[[settings]]
+key = "reverse"
+type = "bool"
+default = false
+label = "Move the other way"
+
+[[settings]]
+key = "blur"
+type = "bool"
+default = false
+label = "Motion blur"
+help = "Blurs what moves fast, as a real camera does. Takes longer, above all for a splat that moves. Re-made frames are blurred only by the camera."
+
+[[settings]]
+key = "keys"
+type = "string"
+default = ""
+hidden = true
+label = "Saved camera positions"
+
+[[requires]]
+name = "Splat converter"
+files = ["stages/tools/node_modules/.bin/splat-transform"]
+setup = "scripts/setup-tools.sh"
+
+[[requires]]
+name = "Python environment"
+files = ["stages/comfy/.venv/bin/python"]
+setup = "scripts/setup-comfy.sh"

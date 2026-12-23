@@ -1,0 +1,73 @@
+name = "cutout"
+title = "Cut-out"
+description = "Cuts the object out of its background. The splat is made from this cut-out, so anything missing here is missing from the splat."
+order = -1
+kinds = ["object"]
+command = [".venv/bin/python", "run.py"]
+
+[[inputs]]
+key = "image"
+from = "input"
+
+[[outputs]]
+key = "cutout"
+file = "cutout.png"
+label = "Cut-out"
+kind = "image"
+description = "The object with a transparent background"
+
+[[outputs]]
+key = "photo"
+file = "photo.png"
+label = "First frame"
+kind = "image"
+description = "The moment of your video that the splat is made from"
+
+[[settings]]
+key = "enabled"
+type = "bool"
+default = true
+label = "Cut the object out first"
+help = "Leave this on. Off: your photo must already have a transparent background."
+
+[[settings]]
+key = "model"
+type = "string"
+default = "auto"
+choices = ["auto", "ben3", "birefnet"]
+label = "Cut-out model"
+help = """
+auto: the first of these that you have set up.
+ben3: BEN3. Leaves no pale fringe around hair and fur, and copes better with a busy background. May trim the thinnest strands.
+birefnet: BiRefNet. Slightly more exact on clean, hard edges, such as a robot on a plain background."""
+
+[[settings]]
+key = "image"
+type = "path"
+role = "image"
+label = "Photo"
+help = "Path inside the job folder. Leave empty to use the first image in input/."
+
+[[settings]]
+key = "start"
+type = "float"
+default = 0.0
+min = 0.0
+max = 3600.0
+label = "Moment in the video (seconds)"
+help = "Only when the job starts from a video: the splat is made from this moment, and the movement begins there."
+
+# With "check before going on" ticked, the job stops here first.
+[pause]
+label = "Check the cut-out before going on"
+message = "The cut-out is ready. The splat is made from it: if part of the object is missing, or background was kept, use a cleaner photo or one with a transparent background of your own."
+accept = "Looks right, continue"
+
+# What has to be on disk for this stage to run; the start-up screen checks it.
+[[requires]]
+model = "ben3"
+when = "model=ben3"
+
+[[requires]]
+model = "birefnet"
+when = "model=birefnet"

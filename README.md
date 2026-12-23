@@ -1,0 +1,87 @@
+# Selenarie
+
+Photo to Gaussian splat, on your own computer. Drop in a photo, or describe something, and get a splat you can look at from every side, clean up, set in motion, film, and use on the web, in a game engine or in Blender.
+
+Selenarie is *selenite*, a pale crystal named after the moon, and *reverie*. It is the sister of Anazurie, which makes textured 3D models.
+
+**This is an early version.** It makes single objects, animals and characters from one photo, and can make them move. Models made for people and for whole places are planned.
+
+## What it does
+
+1. **Cuts the object out** of its background (BEN3 or BiRefNet).
+2. **Makes the splat** (Idol or TripoSplat). The sides the photo does not show are the model's guess; another seed gives another guess.
+3. **Cleans and places it:** removes loose specks, turns the side in the photo to the front, and gives it a size in metres.
+4. **Makes it move**, if you like: as you describe in a sentence, or as in a video of yours. Your splat keeps its detail; only its parts move.
+5. **Films it:** a turntable, a swing, a rise, a push in, or a path through camera positions you save in the viewer. MP4, or WebM, ProRes and PNG with a transparent background.
+6. **Writes other file types:** SPZ, SOG, a web page in a single file, GLB, compressed PLY and a collision mesh. A moving splat becomes a web page that plays it, or one numbered file for every frame.
+
+In the viewer you can cut parts away with a lasso or a box, and compare two splats side by side. You can also open a splat you already have (PLY, SPZ, SOG, SPLAT or KSPLAT) and use everything from step 3 on. Only making it move needs models.
+
+## What you need
+
+- Linux and an NVIDIA graphics card. It was built and tested on an RTX 4070 with 12 GB; making a splat needs about 7 GB free.
+- 16 GB of memory should be enough for photos; drawing from a description needs more.
+- About 7 GB of disk space for the programs and 4 GB for the smallest set of models.
+- For moving splats, 32 GB of memory and about 20 GB more disk space (14 GB of models and 6 GB of programs), and another 37 GB to describe the movement in words. The graphics card should be free of other work.
+- `git`, `uv`, `node`, `pnpm`, `ffmpeg` and Rust.
+
+## Start
+
+```sh
+scripts/setup-comfy.sh    # a private copy of ComfyUI, which runs the models
+scripts/setup-tools.sh    # the splat converter
+scripts/studio.sh         # builds the page and the server, and prints the address to open
+```
+
+The page asks which models you want and downloads them. Everything runs on your computer, and the page answers only to it.
+
+From a terminal:
+
+```sh
+scripts/studio.sh run photo.png
+scripts/studio.sh run --prompt "a brass owl with green glass eyes"
+scripts/studio.sh run --splat scan.ply --set render.move=swing
+```
+
+## Making it move
+
+Under **How it moves**, choose *words* and write one movement in a sentence ("it raises its right arm and waves"), or choose *video* and give a video of yours. You can also start a new splat from a video: its first frame, or the moment you choose, is then the photo.
+
+- The video has to start in the pose of the splat, with the whole subject in view all the time. A still camera works best.
+- After the driving video is made, the job waits, so that you can look at it before the splat follows.
+- **ActionMeshV2, which finds the movement, is for non-commercial use only, and so are the moving splats it makes.** The still splat and films of it are not affected.
+- `scripts/setup-motion.sh` needs a ready-made part that fits RTX 40 cards on a recent Linux. On other computers it builds that part, which needs NVIDIA's CUDA toolkit 13 and takes about three hours.
+
+```sh
+scripts/studio.sh run --video clip.mp4                    # splat and movement from one video
+scripts/studio.sh run photo.png --video clip.mp4
+scripts/studio.sh animate <job> --words "it nods slowly"  # a splat you already made
+```
+
+## Good photos
+
+One whole object, sharp, in even light, with nothing in front of it. Light and shadow in the photo stay on the splat. Clear glass comes out foggy.
+
+If feet, heads or tips are missing or foggy, check that **Room around the object** is *roomy*, or try another seed.
+
+## Using the results
+
+- **Blender, SuperSplat:** the PLY. **Unity, Unreal:** the SPZ, with a splat plug-in. **Web:** the SOG, or send the web page as it is.
+- The PLY has y pointing down, as most splat files do. Half a turn around z puts it upright, with the front facing you.
+- Each model has a licence of its own. The page shows it before you download, and every job on the page lists the models that made it.
+
+## Working on it
+
+- `app/server` (Rust) keeps the queue and serves the page, `app/ui` (Svelte) is the page.
+- `stages/<name>` holds one step each: `stage.toml` describes its settings, inputs and results, `run.py` does the work. The page and the command line are built from those descriptions.
+- `stages/models.toml` lists the models, with pinned versions and checksums.
+
+```sh
+(cd app/server && cargo test && cargo clippy --all-targets -- -D warnings)
+(cd app/ui && pnpm check)
+stages/comfy/.venv/bin/python -m pytest stages/tests     # needs: uv pip install pytest
+```
+
+## Licence
+
+GPL-3.0 (see `LICENSE`). The models, ComfyUI and the converter are separate works under their own licences and are not included.

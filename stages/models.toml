@@ -1,0 +1,224 @@
+# Every model Selenarie can use: what it is for, its licence, its size and where it
+# comes from, in the order of the pipeline. Selenarie ships none of them. The page's
+# Models window (it opens by itself at the first start) and `studio models` show this
+# list and download what is chosen. Only the licence of a non-commercial model has to
+# be accepted first. The choice and those answers are kept in models/accepted.json.
+#
+#   terms      open: may be used commercially
+#              conditions: may be used commercially, within limits (see `note`)
+#              noncommercial: not for commercial use
+#   step       the part of the pipeline it is for; the list is grouped by it
+#   instead    noncommercial only: what does the same job commercially
+#   sets       the ready-made choices that include it
+#   group      a job needs at least one model of each group: cutout, splat
+#   needs      other models it works with
+#   files      what must be on disk; spelled as in app/server/src/manifest.rs (`present`)
+#   downloads  what scripts/get-model.py fetches, if `files` are not there yet: `to` is a
+#              ComfyUI model folder, `sha256` the file this studio was tested with
+#   run        scripts to run afterwards
+#   env        a Python environment only this model needs, and env_gb its size
+#
+# Licences of the splat models read on 2026-12-22, of the others on 2026-12-19. They can
+# change; the publisher's page is what counts.
+
+[[model]]
+id = "qwen-image"
+title = "Qwen-Image 2.1"
+use = "Draws pictures from a description"
+step = "Drawing"
+size_gb = 17.3
+licence = "Qwen Research License"
+url = "https://huggingface.co/Qwen/Qwen-Image-2.1"
+terms = "noncommercial"
+instead = "MOSS-Image or FLUX.2 klein 4B."
+note = "For research or evaluation only. Commercial use needs a licence from Qwen."
+sets = ["best"]
+files = [
+  "comfy:diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors | comfy:diffusion_models/qwen_image_2.1_int8_convrot.safetensors + comfy:loras/qwen_image_2.1_turbo_lora_avg_rank_178_bf16.safetensors",
+  "comfy:text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+  "comfy:vae/qwen_image_2.1_vae_bf16.safetensors",
+]
+downloads = [
+  { repo = "Comfy-Org/Qwen-Image-2.1", revision = "aacf31a6d48e707f352ecba714cee0680da3479b", file = "diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors", sha256 = "8144a0182964aa8403ad6dbc011db837304167d235161b9aabaa8532e967314c", to = "diffusion_models", instead_of = ["diffusion_models/qwen_image_2.1_int8_convrot.safetensors", "loras/qwen_image_2.1_turbo_lora_avg_rank_178_bf16.safetensors"] },
+  { repo = "Comfy-Org/Qwen-Image-2.1", revision = "aacf31a6d48e707f352ecba714cee0680da3479b", file = "text_encoders/qwen3vl_8b_int8_convrot.safetensors", sha256 = "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f", to = "text_encoders" },
+  { repo = "Comfy-Org/Qwen-Image-2.1", revision = "aacf31a6d48e707f352ecba714cee0680da3479b", file = "vae/qwen_image_2.1_vae_bf16.safetensors", sha256 = "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9", to = "vae" },
+]
+
+[[model]]
+id = "flux-klein-4b"
+title = "FLUX.2 klein 4B"
+use = "Draws pictures from a description; small and fast"
+step = "Drawing"
+size_gb = 8.3
+licence = "Apache-2.0"
+url = "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B"
+terms = "open"
+sets = ["commercial"]
+files = [
+  "comfy:diffusion_models/flux-2-klein-4b-fp8.safetensors",
+  "comfy:text_encoders/qwen_3_4b_fp4_flux2.safetensors",
+  "comfy:vae/flux2-vae.safetensors",
+]
+downloads = [
+  { repo = "black-forest-labs/FLUX.2-klein-4b-fp8", revision = "5b4408e59397a4a37ccb46afe426d8ed86379441", file = "flux-2-klein-4b-fp8.safetensors", sha256 = "97ed34fe0567e436200f2faee3939b88f2b5d99f8af2a4dc16532c4245c0ccb6", to = "diffusion_models" },
+  { repo = "Comfy-Org/Flux-2-Klein-4B", revision = "5b3abca5c0dc1ecd4eaf3340868d09063fc1c965", file = "split_files/text_encoders/qwen_3_4b_fp4_flux2.safetensors", sha256 = "3eab03a77adb0ee5304a4e677d5c10ac22f9049c1d7c894adca4f8bb39206ca8", to = "text_encoders" },
+  { repo = "Comfy-Org/Flux-2-Klein-4B", revision = "5b3abca5c0dc1ecd4eaf3340868d09063fc1c965", file = "split_files/vae/flux2-vae.safetensors", sha256 = "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3", to = "vae" },
+]
+
+[[model]]
+id = "moss-image"
+title = "MOSS-Image"
+use = "Draws pictures from a description; the best open one here for that"
+step = "Drawing"
+size_gb = 15.5
+licence = "Apache-2.0"
+url = "https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT"
+terms = "open"
+sets = ["commercial"]
+files = [
+  "comfy:diffusion_models/moss_image_sft_int8_convrot.safetensors",
+  "comfy:text_encoders/qwen3.5_9b_int8_convrot.safetensors",
+  "comfy:vae/flux2-vae.safetensors",
+]
+downloads = [
+  { repo = "Comfy-Org/MOSS-Image", revision = "2929efe3cdd506c0a430bcfca70a9a8d805cc095", file = "diffusion_models/moss_image_sft_int8_convrot.safetensors", sha256 = "b4d1475bc7eeffd7b809e82ea13a1fba1fb85c4e18365af3813722faa5c0fe4f", to = "diffusion_models" },
+  { repo = "Comfy-Org/MOSS-Image", revision = "2929efe3cdd506c0a430bcfca70a9a8d805cc095", file = "text_encoders/qwen3.5_9b_int8_convrot.safetensors", sha256 = "32e3787472f708fa5f83624acbf5ef23f7fc89c439e05065ea57cfe5a97f025a", to = "text_encoders" },
+  { repo = "Comfy-Org/MOSS-Image", revision = "2929efe3cdd506c0a430bcfca70a9a8d805cc095", file = "vae/flux2-vae.safetensors", sha256 = "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3", to = "vae" },
+]
+
+[[model]]
+id = "ben3"
+title = "BEN3"
+use = "Cuts the object out of its background; the better one for hair and fur"
+step = "Cut-out"
+group = "cutout"
+size_gb = 0.5
+licence = "MIT, with DINOv3 inside under the DINOv3 License"
+url = "https://huggingface.co/PramaLLC/BEN3"
+terms = "conditions"
+note = "It contains Meta's DINOv3, whose licence allows commercial use, but forbids some uses, such as military ones."
+sets = ["commercial", "best"]
+files = ["stages/cutout/vendor/ben3/src/ben3/model.py", "stages/cutout/vendor/ben3_model/ben3.safetensors"]
+run = ["scripts/setup-ben3.sh"]
+
+[[model]]
+id = "birefnet"
+title = "BiRefNet"
+use = "Cuts the object out of its background"
+step = "Cut-out"
+group = "cutout"
+size_gb = 0.4
+licence = "MIT"
+url = "https://huggingface.co/ZhengPeng7/BiRefNet"
+terms = "open"
+sets = ["commercial", "best"]
+files = ["comfy:background_removal/birefnet.safetensors"]
+downloads = [
+  { repo = "Comfy-Org/BiRefNet", revision = "884af709e9b795d89dafbf97f29c8d6a2386f5c6", file = "background_removal/birefnet.safetensors", sha256 = "9ab37426bf4de0567af6b5d21b16151357149139362e6e8992021b8ce356a154", to = "background_removal" },
+]
+
+[[model]]
+id = "dinov3"
+title = "DINOv3 and the FLUX.2 picture reader"
+use = "Read the photo for Idol and TripoSplat; downloaded with them"
+step = "Splat"
+size_gb = 2.0
+licence = "DINOv3 License; Apache-2.0"
+url = "https://huggingface.co/facebook/dinov3-vith16plus-pretrain-lvd1689m"
+terms = "conditions"
+note = "Meta's DINOv3 licence allows commercial use, but forbids some uses, such as military ones."
+files = ["comfy:clip_vision/dino_v3_vit_h.safetensors", "comfy:vae/flux2-vae.safetensors"]
+downloads = [
+  { repo = "VAST-AI/TripoSplat", revision = "56a96e603204ec410c4da60c13ea4fa09a2169a9", file = "clip_vision/dino_v3_vit_h.safetensors", sha256 = "a29ef35101a16966972a0d50732a6f3a608ff7cfffb2afa9bbe9007cb842cc53", to = "clip_vision" },
+  { repo = "Comfy-Org/Flux-2-Klein-4B", revision = "5b3abca5c0dc1ecd4eaf3340868d09063fc1c965", file = "split_files/vae/flux2-vae.safetensors", sha256 = "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3", to = "vae" },
+]
+
+[[model]]
+id = "idol"
+title = "Idol"
+use = "Makes the splat; the steadier of the two"
+step = "Splat"
+group = "splat"
+size_gb = 1.3
+licence = "Apache-2.0"
+url = "https://huggingface.co/Comfy-Org/Idol"
+terms = "open"
+sets = ["commercial", "best"]
+needs = ["dinov3"]
+files = ["comfy:diffusion_models/idol_fp16.safetensors", "comfy:vae/idol_decoder_fp16.safetensors"]
+downloads = [
+  { repo = "Comfy-Org/Idol", revision = "e907d8dca6c465735eaf4ce9b3a3c2c6401d5705", file = "diffusion_models/idol_fp16.safetensors", sha256 = "9abf6a99fc6bdad701901b12de8fe1b256f02cae4948f7489d25d86b11b52a93", to = "diffusion_models" },
+  { repo = "Comfy-Org/Idol", revision = "e907d8dca6c465735eaf4ce9b3a3c2c6401d5705", file = "vae/idol_decoder_fp16.safetensors", sha256 = "6a146a1e6b2653f74422f7ea835eb8715c547c7de8fc4545051f15c247ae54a9", to = "vae" },
+]
+
+[[model]]
+id = "triposplat"
+title = "TripoSplat"
+use = "Makes the splat; worth a try when Idol gets the hidden sides wrong"
+step = "Splat"
+group = "splat"
+size_gb = 1.3
+licence = "MIT"
+url = "https://huggingface.co/VAST-AI/TripoSplat"
+terms = "open"
+sets = ["best"]
+needs = ["dinov3"]
+files = ["comfy:diffusion_models/triposplat_fp16.safetensors", "comfy:vae/triposplat_vae_decoder_fp16.safetensors"]
+downloads = [
+  { repo = "VAST-AI/TripoSplat", revision = "56a96e603204ec410c4da60c13ea4fa09a2169a9", file = "diffusion_models/triposplat_fp16.safetensors", sha256 = "c870b97ac1d6bc9177608a5ec625e19ef9f3c5019aa68f64b0fb7803abcd6d20", to = "diffusion_models" },
+  { repo = "VAST-AI/TripoSplat", revision = "56a96e603204ec410c4da60c13ea4fa09a2169a9", file = "vae/triposplat_vae_decoder_fp16.safetensors", sha256 = "ed0d0c3d43b599e326845d0ec70f3cf77be9a55e2d97627ac3b34d2830763cc8", to = "vae" },
+]
+
+[[model]]
+id = "actionmesh"
+title = "ActionMeshV2"
+use = "Makes a splat follow a video"
+step = "Motion"
+size_gb = 14.0
+licence = "FAIR Noncommercial Research License"
+url = "https://huggingface.co/facebook/ActionMeshV2"
+terms = "noncommercial"
+instead = "Nothing here yet. Camera moves around a still splat need no model."
+note = "For non-commercial use only, and that includes the moving splats it makes. It comes with DINOv2, DINOv3 and parts of TripoSplat, which have licences of their own."
+needs = ["dinov3"]
+files = [
+  "stages/motion/vendor/actionmeshv2/actionmeshv2/pipeline.py",
+  "stages/motion/vendor/actionmeshv2/third_party/TripoSplat-Training/deg/__init__.py",
+  "models/motion/ActionMeshV2/motion_diffusion_model/model.safetensors",
+  "models/motion/ActionMeshV2/gaussians/decoupler/model.safetensors",
+  "models/motion/ActionMeshV2/gaussians/coupler/model.safetensors",
+  "models/motion/dinov2-large/model.safetensors",
+  "models/motion/TripoSplat/vae/flux2-vae.safetensors",
+  "models/motion/TripoSplat/vae/triposplat_vae_encoder_fp16.safetensors",
+  "models/motion/TripoSplat/vae/triposplat_vae_decoder_fp16.safetensors",
+  "models/motion/TripoSplat/clip_vision/dino_v3_vit_h.safetensors",
+]
+run = ["scripts/setup-motion.sh"]
+env = "stages/motion/.venv"
+env_gb = 6.1
+
+[[model]]
+id = "wan22-i2v"
+title = "Wan 2.2 14B, four steps"
+use = "Makes the driving video from your words"
+step = "Motion"
+size_gb = 37.0
+licence = "Apache-2.0"
+url = "https://huggingface.co/Wan-AI/Wan2.2-I2V-A14B"
+terms = "open"
+files = [
+  "comfy:vae/wan_2.1_vae.safetensors",
+  "comfy:text_encoders/umt5_xxl_int8_convrot.safetensors",
+  "comfy:loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors",
+  "comfy:loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors",
+  "comfy:diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
+  "comfy:diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors",
+]
+downloads = [
+  { repo = "Comfy-Org/Wan-2.2", revision = "5df3a4a3ed0628002308022198249dbbbd045d09", file = "split_files/vae/wan_2.1_vae.safetensors", sha256 = "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b", to = "vae" },
+  { repo = "Comfy-Org/Wan-2.2", revision = "5df3a4a3ed0628002308022198249dbbbd045d09", file = "split_files/text_encoders/umt5_xxl_int8_convrot.safetensors", sha256 = "79e9ab4946df522669350682a59efd9d9cf4f5db84b2e6f7e4e56d3647247c57", to = "text_encoders" },
+  { repo = "Comfy-Org/Wan-2.2", revision = "5df3a4a3ed0628002308022198249dbbbd045d09", file = "split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors", sha256 = "d176c808d6fc461999b68e321efcb7501b20b8c3797523ed0df14f7d1deff11e", to = "loras" },
+  { repo = "Comfy-Org/Wan-2.2", revision = "5df3a4a3ed0628002308022198249dbbbd045d09", file = "split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors", sha256 = "024f21de095bc8fad9809ded3e9e49a2e170dcf27075da8145ba7d60d8aab7f9", to = "loras" },
+  { repo = "Comfy-Org/Wan-2.2", revision = "5df3a4a3ed0628002308022198249dbbbd045d09", file = "split_files/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors", sha256 = "6122e79d55e0f235698d11d657f3b196c5273c830da00b2b013c5a048d5e6a42", to = "diffusion_models" },
+  { repo = "Comfy-Org/Wan-2.2", revision = "5df3a4a3ed0628002308022198249dbbbd045d09", file = "split_files/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors", sha256 = "5471a457b6ac404202a5fbe6c11595a3d5641fc766b00f38763f72303fffc21e", to = "diffusion_models" },
+]

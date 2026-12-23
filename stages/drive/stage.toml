@@ -1,0 +1,136 @@
+name = "drive"
+title = "How it moves"
+description = "Optional. Gets a video of the movement, made from your words or your own, and cuts the subject out of every frame."
+order = 2
+kinds = ["object", "import"]
+command = [".venv/bin/python", "run.py"]
+switch = "source"
+
+[[inputs]]
+key = "splat"
+from = "finish"
+output = "splat"
+
+[[outputs]]
+key = "video"
+file = "drive.mp4"
+label = "Driving video"
+kind = "video"
+description = "The movement the splat follows, cut out, on grey"
+
+[[outputs]]
+key = "frames"
+file = "frames.zip"
+label = "Frames"
+kind = "data"
+description = "The cut-out frames"
+
+[[settings]]
+key = "source"
+type = "string"
+default = "off"
+choices = ["off", "words", "video"]
+label = "Make it move"
+help = """
+off: the splat stays still.
+words: a video is made from a picture of the splat and your description.
+video: it moves as in a video of yours. The video has to start in the pose of the splat."""
+
+[[settings]]
+key = "words"
+type = "string"
+default = ""
+label = "What it does"
+help = "For words only. One movement in a sentence, such as: it walks slowly forward, swinging its arms."
+
+[[settings]]
+key = "model"
+type = "string"
+default = "auto"
+choices = ["auto", "wan22-i2v"]
+label = "Video model"
+help = """
+For words only.
+auto: the first of these that you have set up.
+wan22-i2v: Wan 2.2 14B. Free to use commercially."""
+
+[[settings]]
+key = "start"
+type = "float"
+default = 0.0
+min = 0.0
+max = 3600.0
+label = "Start of your video (seconds)"
+help = "The moment in which it has the pose of the splat. Not used when the splat was made from this video: the photo's moment counts then (see Cut-out)."
+
+[[settings]]
+key = "seconds"
+type = "float"
+default = 3.0
+min = 1.5
+max = 20.0
+label = "Length (seconds)"
+help = "Longer takes more time. A video made from words lasts 5 seconds at most."
+
+[[settings]]
+key = "fps"
+type = "int"
+default = 16
+choices = [12, 16, 24]
+label = "Poses per second"
+help = "For a video of yours; one made from words has 16. The movement is played smoothly in between. More catches fast movements and takes longer."
+
+[[settings]]
+key = "cutter"
+type = "string"
+default = "auto"
+choices = ["auto", "ben3", "birefnet"]
+label = "Cut-out model"
+help = "The same models as for the photo."
+
+[[settings]]
+key = "seed"
+type = "int"
+default = 7
+min = 0
+max = 2147483647
+label = "Seed"
+help = "For words only. Another number gives another movement."
+
+[[settings]]
+key = "video"
+type = "path"
+role = "video"
+label = "Your video"
+help = "Set for you when you choose a video."
+
+[[settings]]
+key = "timeout_minutes"
+type = "int"
+default = 40
+min = 1
+max = 240
+label = "Give up after (minutes)"
+
+[pause]
+label = "Check the movement before going on"
+message = "The driving video is ready. The splat will follow it, so look for limbs that melt or a subject that turns into something else."
+accept = "Looks right, continue"
+retry = "Try another movement"
+
+[[requires]]
+name = "ComfyUI (private copy)"
+files = ["stages/comfy/ComfyUI/main.py", "stages/comfy/extra_model_paths.yaml"]
+setup = "scripts/setup-comfy.sh"
+
+[[requires]]
+model = "wan22-i2v"
+when = "model=wan22-i2v + source=words"
+
+[[requires]]
+model = "ben3"
+when = "cutter=ben3"
+
+[[requires]]
+model = "birefnet"
+when = "cutter=birefnet"

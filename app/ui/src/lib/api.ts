@@ -1,0 +1,303 @@
+// Types and calls for the local server (app/server). Same origin; the session cookie authenticates.
+
+export type Status = "pending" | "queued" | "running" | "done" | "review" | "failed" | "cancelled";
+
+export interface Setting {
+  key: string;
+  type: "int" | "float" | "bool" | "path" | "string";
+  default?: unknown;
+  min?: number;
+  max?: number;
+  choices?: (string | number)[];
+  label?: string;
+  help?: string;
+  /** Set by the page in its own way; not in the settings form. */
+  hidden?: boolean;
+}
+
+export interface Manifest {
+  name: string;
+  title: string;
+  description: string;
+  order: number;
+  settings: Setting[];
+  /** The kinds of job it is part of; none named means all. */
+  kinds?: string[];
+  /** The setting that turns it on (`enabled` when none is named), or that of another stage it goes along with: `stage.setting`. */
+  switch?: string;
+  with?: string;
+  outputs: Output[];
+  /** `setting=value` choices that cannot be used on this computer (no model for them), and why. */
+  unavailable?: Record<string, string>;
+  /** Present when the stage can stop halfway for the user to check its result. */
+  pause?: { setting?: string; label?: string; message?: string; accept?: string; retry?: string };
+}
+
+/** A file a stage makes. `kind` says how the page treats it: splat, motion (of the finished splat), video and image are shown, data is not listed. */
+export interface Output {
+  key: string;
+  file: string;
+  label?: string;
+  kind?: "splat" | "motion" | "video" | "image" | "page" | "file" | "data";
+  description?: string;
+  /** Large, and made again by running the stage: Free space deletes it. */
+  bulky?: boolean;
+}
+
+export interface StageState {
+  status: Status;
+  fraction?: number | null;
+  message?: string | null;
+  started?: number | null;
+  seconds?: number | null;
+  error?: string | null;
+  outputs: Record<string, string>;
+  /** The stage was switched off and did nothing. */
+  skipped?: boolean;
+  /** What the user should know about the result: a doubt, or why a stage that was switched on did nothing. */
+  warnings?: string[];
+  /** The models that made the result, and what their licences allow. */
+  /** Kept from the version before, because nothing it depends on had changed. */
+  reused?: boolean;
+  models?: { id: string; title: string; terms: "open" | "conditions" | "noncommercial"; licence: string; url: string }[];
+}
+
+export interface Job {
+  id: string;
+  name: string;
+  created: number;
+  status: Status;
+  /** What the job started from: "object" for a photo or a description, "import" for a splat of the user's own. */
+  kind: string;
+  review?: boolean;
+  params: Record<string, Record<string, unknown>>;
+  stages: Record<string, StageState>;
+  /** What the job had made before its last rerun; those files lie under `previous/`. */
+  previous?: { from: string; status: Status; stages: Record<string, StageState> };
+}
+
+/** A model Selenarie can use (stages/models.toml), and how things stand with it on this computer. */
+export interface Model {
+  id: string;
+  title: string;
+  use: string;
+  /** The part of the pipeline it is for. */
+  step: string;
+  /** A job needs one model of each group. */
+  group: string | null;
+  size_gb: number;
+  licence: string;
+  url: string;
+  terms: "open" | "conditions" | "noncommercial";
+  /** For a non-commercial model: what does the same job commercially. */
+  instead: string | null;
+  note: string | null;
+  sets: string[];
+  needs: string[];
+  /** Empty when it only comes along with other models. */
+  files: string[];
+  installed: boolean;
+  /** The program that sets it up has changed since. */
+  outdated: boolean;
+  using: boolean;
+  /** Its licence has to be accepted (non-commercial ones only), and when that was done (seconds since 1970). */
+  asks: boolean;
+  accepted: number | null;
+  /** Programs still to be installed with it; models with the same folder share them. */
+  programs: { folder: string; gb: number } | null;
+}
+export interface ModelList {
+  /** False until models were chosen for the first time. */
+  answered: boolean;
+  models: Model[];
+  /** Programs that every model needs are missing or have changed, and what they take. */
+  programs_waiting: boolean;
+  programs_gb: number;
+  free_gb: number | null;
+  /** What this computer is too small for. */
+  computer: string[];
+}
+export interface Download {
+  running: boolean;
+  title: string;
+  model: string | null;
+  fraction: number | null;
+  line: string;
+  waiting: boolean;
+  done: number;
+  left: number;
+  failed: { title: string; why: string }[];
+}
+
+export type Params = Record<string, Record<string, unknown>>;
+
+/** A named set of setting changes (stages/presets.toml). */
+export interface Preset {
+  name: string;
+  title: string;
+  description: string;
+  settings: Params;
+}
+
+/** True when a stage has something to do in a job with these settings (as Manifest::is_on on the server). */
+export function runs(m: Manifest, settings: Params): boolean {
+  const [stage, key] = m.with?.split(".") ?? [m.name, m.switch ?? "enabled"];
+  const own = m.with ? { default: false } : m.settings.find((s) => s.key === key);
+  const value = settings[stage]?.[key] ?? (own ? own.default : true);
+  return value !== false && value !== "off";
+}
+
+/** `over` laid over `settings`, stage by stage. */
+export const laidOver = (settings: Params, over: Params): Params => ({
+  ...settings,
+  ...Object.fromEntries(Object.entries(over).map(([stage, own]) => [stage, { ...settings[stage], ...own }])),
+});
+
+/** Why the setting `s` cannot have this value: its model was not chosen or downloaded. */
+export const blocked = (m: Manifest, s: Setting, value: unknown) => m.unavailable?.[`${s.key}=${value}`];
+
+const isVideo = (file: unknown): file is string => typeof file === "string" && /\.(mp4|mov|webm|gif)$/i.test(file);
+
+/** The photo a job was made from. For a job from a video it is the first frame, once the cut-out has taken it. */
+export function photoOf(job: Job): string | null {
+  const image = job.params.cutout?.image ?? job.params.splat?.image;
+  if (isVideo(image)) return job.stages.cutout?.outputs.photo ?? null;
+  return typeof image === "string" ? image : null;
+}
+
+/** The driving video is one of the user's own, and maybe the same that the splat was made from. */
+export const ownVideo = (settings: Params) => settings.drive?.source === "video";
+export const sameVideo = (settings: Params) => ownVideo(settings) && !!settings.drive?.video && settings.drive.video === settings.cutout?.image;
+
+/** A stage for the form: what the page sets in its own way, or what does nothing in such a job, is not shown. */
+export function fitting(m: Manifest, settings: Params): Manifest {
+  let out: string[] = [];
+  if (m.name === "cutout" && !isVideo(settings.cutout?.image)) out = ["start"];
+  if (m.name === "drive") out = ["source", "words", "start", ...(ownVideo(settings) ? ["model", "seed", "timeout_minutes"] : ["fps"])];
+  if ((settings.drive?.source ?? "off") === "off") {
+    if (m.name === "render") out = ["version", "again"];
+    if (m.name === "export") out = ["moving_page", "sequence"];
+  }
+  return out.length ? { ...m, settings: m.settings.map((s) => (out.includes(s.key) ? { ...s, hidden: true } : s)) } : m;
+}
+
+/** The large files of a job that Free space deletes along with the version before. */
+export const bulkyOf = (job: Job, stages: Manifest[]) =>
+  stages.flatMap((m) => m.outputs.filter((o) => o.bulky && job.stages[m.name]?.outputs[o.key]).map((o) => o.label ?? o.key));
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, init);
+  if (!response.ok) {
+    throw new Error((await response.text()) || `Request failed (${response.status})`);
+  }
+  return (response.status === 204 ? undefined : await response.json()) as T;
+}
+
+export const getStages = () => call<Manifest[]>("/api/stages");
+export const getPresets = () => call<Preset[]>("/api/presets");
+export const getJobs = () => call<Job[]>("/api/jobs");
+export const cancelJob = (id: string) => call<void>(`/api/jobs/${id}/cancel`, { method: "POST" });
+const json = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+export const getModels = () => call<ModelList>("/api/models");
+/** Use these models from now on, and fetch what is missing. `accept`: non-commercial ones whose licence was accepted just now. */
+export const chooseModels = (using: string[], accept: string[]) => call<Download>("/api/models", json("POST", { using, accept }));
+export const getDownload = () => call<Download>("/api/models/progress");
+export const stopDownload = () => call<void>("/api/models/stop", { method: "POST" });
+
+/** Go on after a check; `params` carries settings changed while checking. */
+export const continueJob = (id: string, params?: Params) => call<Job>(`/api/jobs/${id}/continue`, json("POST", { params }));
+/** Exchange the job's results with the version from before its last rerun. */
+export const swapPrevious = (id: string) => call<Job>(`/api/jobs/${id}/previous`, { method: "POST" });
+export const renameJob = (id: string, name: string) => call<Job>(`/api/jobs/${id}`, json("PATCH", { name }));
+/** Delete a finished job's bulky intermediate files. */
+export const slimJob = (id: string) => call<{ freed: number }>(`/api/jobs/${id}/slim`, { method: "POST" });
+export const slimAll = () => call<{ freed: number }>("/api/slim", { method: "POST" });
+
+export interface Disk {
+  jobs: Record<string, number>;
+  total: number;
+  free: number | null;
+}
+export const getDisk = () => call<Disk>("/api/disk");
+
+export function formatBytes(bytes: number): string {
+  return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
+}
+
+export const deleteJob = (id: string) => call<void>(`/api/jobs/${id}`, { method: "DELETE" });
+
+export const rerunJob = (id: string, from: string, params?: Params) =>
+  call<Job>(`/api/jobs/${id}/run`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ from, params }),
+  });
+
+/** Keep a video for a finished job. Gives its path, for the `video` setting of a rerun from the drive stage. */
+export async function addVideo(id: string, file: File): Promise<string> {
+  const form = new FormData();
+  form.append("video", file);
+  return (await call<{ path: string }>(`/api/jobs/${id}/video`, { method: "POST", body: form })).path;
+}
+
+/** A job from a photo, a video whose first frame is the photo, a splat file, or a description (`prompt`) that is drawn into a picture first. */
+export function createJob(input: {
+  image?: File | null;
+  splat?: File | null;
+  video?: File | null;
+  prompt?: string;
+  name: string;
+  params: Params;
+  review?: boolean;
+}) {
+  const form = new FormData();
+  // Settings go first so a bad value is refused before the files are stored.
+  form.append("params", JSON.stringify(input.params));
+  form.append("name", input.name);
+  if (input.review) form.append("review", "1");
+  if (input.image) form.append("image", input.image);
+  if (input.prompt) form.append("prompt", input.prompt);
+  if (input.splat) form.append("splat", input.splat);
+  if (input.video) form.append("video", input.video);
+  return call<Job>("/api/jobs", { method: "POST", body: form });
+}
+
+export function fileUrl(job: string, relative: string, download = false): string {
+  const path = relative.split("/").map(encodeURIComponent).join("/");
+  return `/api/jobs/${job}/files/${path}${download ? "?download=1" : ""}`;
+}
+
+/** Live job updates. Returns a function that stops listening. `onLost` gets what to tell the user while there are none, and "" when they are back. */
+export function listen(onJob: (job: Job) => void, onDeleted: (id: string) => void, onReconnect: () => void, onLost: (why: string) => void): () => void {
+  const source = new EventSource("/api/events");
+  let opened = false;
+  source.addEventListener("open", () => {
+    if (opened) onReconnect();
+    opened = true;
+    onLost("");
+  });
+  source.addEventListener("error", () => {
+    // The browser tries again by itself, unless the server refused: after a restart the key in this page is an old one.
+    onLost(
+      source.readyState === EventSource.CLOSED
+        ? "Selenarie was restarted. Open the new link from its terminal; this page no longer gets any news."
+        : "No connection to Selenarie. What you see here may be out of date. Is it still running in its terminal?",
+    );
+  });
+  source.addEventListener("job", (event) => {
+    const data = JSON.parse((event as MessageEvent<string>).data);
+    if (typeof data.deleted === "string") onDeleted(data.deleted);
+    else onJob(data as Job);
+  });
+  return () => source.close();
+}
+
+export function formatSeconds(total: number): string {
+  const s = Math.max(0, Math.round(total));
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
+}

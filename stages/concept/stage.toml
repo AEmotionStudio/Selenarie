@@ -1,0 +1,109 @@
+name = "concept"
+title = "Picture from text"
+description = "Optional. Draws a picture from your description, for when there is no photo. The splat is then made from that picture."
+order = -2
+kinds = ["object"]
+command = [".venv/bin/python", "run.py"]
+
+[[outputs]]
+key = "image"
+file = "image.png"
+label = "Picture"
+kind = "image"
+description = "The picture drawn from the description"
+
+[[settings]]
+key = "enabled"
+type = "bool"
+default = false
+label = "Draw the picture from a description"
+help = "Switched on for you when a job starts from a description instead of a photo."
+
+[[settings]]
+key = "prompt"
+type = "string"
+default = ""
+label = "Description"
+help = "What to make, in a sentence or two. Set for you when a job is started from a description."
+
+[[settings]]
+key = "model"
+type = "string"
+default = "auto"
+choices = ["auto", "qwen-image", "moss-image", "flux-klein-4b"]
+label = "Drawing model"
+help = """
+auto: the first of these that you have set up.
+qwen-image: Qwen-Image 2.1. Not for commercial use.
+moss-image: MOSS-Image. Free to use commercially, with rich detail.
+flux-klein-4b: FLUX.2 klein 4B. Free to use commercially, the fastest, with simpler designs."""
+
+[[settings]]
+key = "framing"
+type = "bool"
+default = true
+label = "Frame it for 3D"
+help = "Adds to your description that the picture should show one whole object, centred, from the front, on plain white in even light. Splats come out best from pictures like that. Off: your description is used exactly as written."
+
+[[settings]]
+key = "pose"
+type = "string"
+default = "as described"
+choices = ["as described", "neutral"]
+label = "Pose"
+help = """
+as described: nothing is said about the pose.
+neutral: standing upright, arms held out from the body. For characters on two legs that you want to move later; others would be drawn with human arms."""
+
+[[settings]]
+key = "resolution"
+type = "int"
+default = 1024
+min = 512
+max = 2048
+label = "Picture size"
+help = "Width and height of the picture in pixels. Later stages work at 1024 or less, so larger mostly costs time."
+
+[[settings]]
+key = "seed"
+type = "int"
+default = 2026
+min = 0
+max = 2147483647
+label = "Seed"
+help = "The starting number for the randomness. Another number gives another picture from the same description."
+
+[[settings]]
+key = "timeout_minutes"
+type = "int"
+default = 20
+min = 1
+max = 240
+label = "Give up after (minutes)"
+help = "Stops this stage with an error if it has not finished after this long."
+
+# With "check before going on" ticked, a job made from a description stops here
+# first. A job made from a photo skips this stage and goes straight on.
+[pause]
+label = "Check the picture and the cut-out before going on"
+message = "The picture is ready. The splat is made from it, so look at it now: if it is not what you meant, draw another or start again with different words."
+accept = "Looks right, continue"
+retry = "Try another picture"
+
+# What has to be on disk for this stage to run; the start-up screen checks it.
+[[requires]]
+name = "ComfyUI (private copy)"
+files = ["stages/comfy/ComfyUI/main.py", "stages/comfy/extra_model_paths.yaml"]
+setup = "scripts/setup-comfy.sh"
+
+[[requires]]
+model = "qwen-image"
+when = "model=qwen-image"
+
+[[requires]]
+model = "moss-image"
+when = "model=moss-image"
+
+[[requires]]
+model = "flux-klein-4b"
+when = "model=flux-klein-4b"
