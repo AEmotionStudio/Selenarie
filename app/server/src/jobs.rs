@@ -313,25 +313,25 @@ pub enum Upload {
     Splat,
     /// How it should move. On its own it starts a job as well: its first frame is then the photo.
     Video,
-    /// One more photo of the person in the photo, with its number: 1 for the first one after it.
+    /// One more photo of what is in the photo, from another side, with its number: 1 for the first one after it.
     View(u8),
 }
 
-/// How many more photos of the same person a job takes, and where they are kept.
+/// How many more photos of the same object or person a job takes, and where they are kept.
 pub const MOST_VIEWS: usize = 7;
 const VIEWS: &str = "input/views";
-/// What makes a splat from several photos, unless the job says otherwise.
-const FOR_VIEWS: (&str, &str, &str) = ("splat", "model", "lhmpp");
+/// What makes a splat from several photos, unless the job says otherwise. For people that is lhmpp, which has to be asked for.
+const FOR_VIEWS: (&str, &str, &str) = ("splat", "model", "reconviagen");
 
 /// Whether a job can start from these files, with or without a description.
 pub fn check_start(uploads: &[Upload], prompt: bool) -> Result<(), String> {
     let video = uploads.contains(&Upload::Video);
     let views = uploads.iter().filter(|u| matches!(u, Upload::View(_))).count();
     if views > MOST_VIEWS {
-        return Err(format!("At most {} photos of one person can be used.", MOST_VIEWS + 1));
+        return Err(format!("At most {} photos of one object or person can be used.", MOST_VIEWS + 1));
     }
     if views > 0 && !uploads.contains(&Upload::Image) {
-        return Err("More photos of a person need a first one, sent as the photo.".into());
+        return Err("More photos need a first one, sent as the photo.".into());
     }
     match uploads.iter().filter(|u| matches!(u, Upload::Image | Upload::Splat)).count() + usize::from(prompt) {
         0 if !video => Err("A photo, a description, a video or a splat file is required.".into()),
@@ -552,7 +552,7 @@ impl Hub {
         Ok(rel)
     }
 
-    /// True when a job can be given several photos of one person (the cut-out stage reads them).
+    /// True when a job can be given several photos of one object or person (the cut-out stage reads them).
     pub fn takes_views(&self) -> bool {
         self.manifests.iter().any(|m| m.settings.iter().any(|s| s.role.as_deref() == Some(Upload::View(1).role())))
     }
@@ -2122,7 +2122,7 @@ mod tests {
     }
 
     #[test]
-    fn more_photos_go_to_the_model_for_people() {
+    fn more_photos_go_to_the_model_that_takes_them() {
         let first = hub("views");
         let root = first.root.clone();
         drop(first);
@@ -2144,8 +2144,8 @@ mod tests {
             hub.register(&id, "p", settings(given), &uploads, None, false).params
         };
         let made = start(serde_json::json!({}));
-        assert_eq!((made["cutout"]["views"].as_str(), made["splat"]["model"].as_str()), (Some("input/views"), Some("lhmpp")));
-        assert_eq!(start(serde_json::json!({"splat": {"model": "idol"}}))["splat"]["model"].as_str(), Some("idol"));
+        assert_eq!((made["cutout"]["views"].as_str(), made["splat"]["model"].as_str()), (Some("input/views"), Some("reconviagen")));
+        assert_eq!(start(serde_json::json!({"splat": {"model": "lhmpp"}}))["splat"]["model"].as_str(), Some("lhmpp"));
         std::fs::remove_dir_all(&root).unwrap();
     }
 

@@ -25,6 +25,7 @@
     type ModelList,
     MOST_PHOTOS,
     PEOPLE,
+    SIDES,
     type Params,
     type Preset,
   } from "./lib/api";
@@ -76,6 +77,12 @@
     params = { ...params, splat: person ? { ...rest, model: PEOPLE } : rest };
     drawSides(person);
   }
+  // Several photos of an object are one splat each, or together one splat of it.
+  let together = $state(false);
+  const canSides = $derived(!!stages.find((m) => m.name === "splat")?.settings.find((s) => s.key === "model")?.choices?.includes(SIDES));
+  const severalObjects = $derived(canSides && source === "photos" && !asPerson && photos.length > 1);
+  const asSides = $derived(severalObjects && together);
+  const tooMany = $derived((asPerson || asSides) && source === "photos" && photos.length > MOST_PHOTOS);
   // From one photo, the sides it does not show can be drawn first.
   const turnaround = $derived(stages.find((m) => m.name === "turnaround"));
   const mayDraw = $derived(asPerson && !!turnaround && photos.length < 2);
@@ -90,7 +97,7 @@
     const { turnaround: _, ...rest } = params;
     return rest;
   });
-  const given = $derived(source === "video" ? FROM_VIDEO : {});
+  const given = $derived<Params>(source === "video" ? FROM_VIDEO : asSides ? { splat: { model: SIDES } } : {});
   const kind = $derived(source === "splat" ? "import" : "object");
   const serving = $derived(stages.filter((m) => !m.kinds?.length || m.kinds.includes(kind)));
   // The check box names the first place the job will stop: the drawn picture only for a description.
@@ -102,9 +109,10 @@
       ? serving.map((m) => (m.name === "concept" ? { ...m, settings: m.settings.filter((s) => s.key !== "enabled" && s.key !== "prompt") } : m))
       : serving.filter((m) => m.name !== "concept")
     ).filter((m) => m.name !== "turnaround" || mayDraw
+    ).map((m) => (asSides && m.name === "splat" ? { ...m, settings: m.settings.filter((s) => s.key !== "model") } : m)
     ).flatMap((m) => ((m.switch || m.with) && !runs(m, laidOver(params, given)) ? [] : [fitting(m, laidOver(params, given))])),
   );
-  const ready = $derived(source === "text" ? prompt.trim().length > 0 : source === "splat" ? !!splatFile : source === "video" ? !!videoFile : photos.length > 0 && !(asPerson && photos.length > MOST_PHOTOS));
+  const ready = $derived(source === "text" ? prompt.trim().length > 0 : source === "splat" ? !!splatFile : source === "video" ? !!videoFile : photos.length > 0 && !tooMany);
 
   const isImage = (file: File) => /^image\/(png|jpeg|webp)$/.test(file.type);
   const selected = $derived(jobs.find((j) => j.id === selectedId) ?? null);
@@ -369,9 +377,9 @@
     problem = "";
     const batch = photos;
     try {
-      if (asPerson) {
+      if (asPerson || asSides) {
         const [image, ...views] = batch;
-        const job = await createJob({ image, views, name: image.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Untitled", params: asked, review });
+        const job = await createJob({ image, views, name: image.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Untitled", params: laidOver(asked, given), review });
         upsert(job);
         selectedId = job.id;
         pick = null;
@@ -599,14 +607,23 @@
         }}
       />
       <strong>Drop photos here</strong>
-      <span>or click to choose. {asPerson ? `Up to ${MOST_PHOTOS} photos of the same person.` : "Each photo becomes one splat."}</span>
+      <span>or click to choose. {asPerson ? `Up to ${MOST_PHOTOS} photos of the same person.` : canSides ? "One photo is enough; several can show one object from all sides." : "Each photo becomes one splat."}</span>
     </label>
     {#if asPerson}
       <p class="tip">One photo is enough. If you have more from other sides, in the same clothes, add them: real ones are better than drawn ones. The pose does not matter: the person is stood up straight. For people and human-like characters; animals turn out human.</p>
-      {#if photos.length > MOST_PHOTOS}<p class="problem">That is {photos.length} photos; {MOST_PHOTOS} at most. Remove some.</p>{/if}
+    {:else if asSides}
+      <p class="tip">Walk around the object, or turn it, and take a photo from each side: four is good, up to {MOST_PHOTOS}. Keep it the same way up, whole in every photo, and in the same light. The first photo becomes the front.</p>
     {:else}
       <p class="tip">Best results: one whole object, sharp, in even light. Shadows and highlights in the photo stay on the splat, and the sides you cannot see are guessed.</p>
     {/if}
+
+    {#if severalObjects}
+      <div class="group source" role="group" aria-label="What the photos show">
+        <button type="button" class:on={!together} aria-pressed={!together} onclick={() => (together = false)}>One splat per photo</button>
+        <button type="button" class:on={together} aria-pressed={together} onclick={() => (together = true)}>One object, several sides</button>
+      </div>
+    {/if}
+    {#if tooMany}<p class="problem">That is {photos.length} photos; {MOST_PHOTOS} at most. Remove some.</p>{/if}
 
     {#if photos.length === 1}
       {@const photo = photos[0]}
@@ -683,7 +700,7 @@
     <div class="go">
     {#if cannot}<p class="problem">{cannot} cannot run yet; the notice above says why.</p>{/if}
     <button type="button" class="primary start" disabled={!ready || sending || !!cannot} onclick={start}>
-      {sending ? "Sending…" : source === "photos" && !asPerson && photos.length > 1 ? `Make ${photos.length} splats` : source === "splat" ? "Open splat" : source === "video" ? "Make moving splat" : "Make splat"}
+      {sending ? "Sending…" : source === "photos" && !asPerson && !asSides && photos.length > 1 ? `Make ${photos.length} splats` : source === "splat" ? "Open splat" : source === "video" ? "Make moving splat" : "Make splat"}
     </button>
     {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
     </div>
@@ -1151,7 +1168,7 @@
   }
   @media (max-width: 1100px) {
     .layout {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       height: auto;
     }
     section {

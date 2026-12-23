@@ -385,11 +385,11 @@ async fn receive(app: &App, dir: &FsPath, form: &mut Multipart) -> Result<Receiv
         if let Some(mut kind) = Upload::from_field(&field_name) {
             if let Upload::View(n) = &mut kind {
                 if !app.hub.takes_views() {
-                    return Err(bad("Several photos of one person cannot be used here: the stage that reads them is missing."));
+                    return Err(bad("Several photos of one object or person cannot be used here: the stage that reads them is missing."));
                 }
                 let before = uploads.iter().filter(|(k, _)| matches!(k, Upload::View(_))).count();
                 if before == jobs::MOST_VIEWS {
-                    return Err(bad(format!("At most {} photos of one person can be used.", jobs::MOST_VIEWS + 1)));
+                    return Err(bad(format!("At most {} photos of one object or person can be used.", jobs::MOST_VIEWS + 1)));
                 }
                 *n += before as u8;
             }

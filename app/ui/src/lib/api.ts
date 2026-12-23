@@ -169,15 +169,20 @@ export function photoOf(job: Job): string | null {
 export const ownVideo = (settings: Params) => settings.drive?.source === "video";
 export const sameVideo = (settings: Params) => ownVideo(settings) && !!settings.drive?.video && settings.drive.video === settings.cutout?.image;
 
-/** The splat model for people, and how many photos of one person it takes. */
+/** The splat models for people and for one object in several photos, and how many photos these take. */
 export const PEOPLE = "lhmpp";
+export const SIDES = "reconviagen";
 export const MOST_PHOTOS = 8;
 
 /** A stage for the form: what the page sets in its own way, or what does nothing in such a job, is not shown. */
 export function fitting(m: Manifest, settings: Params): Manifest {
   let out: string[] = [];
   if (m.name === "cutout" && !isVideo(settings.cutout?.image)) out = ["start"];
-  if (m.name === "splat") out = settings.splat?.model === PEOPLE ? ["gaussians", "framing", "sharper_face", "steps", "guidance", "seed"] : ["stance"];
+  if (m.name === "splat") {
+    const model = settings.splat?.model;
+    const own = ["gaussians", "framing", "sharper_face", "steps", "guidance"];
+    out = model === PEOPLE ? [...own, "seed"] : model === SIDES ? [...own, "stance"] : ["stance"];
+  }
   if (m.name === "drive") out = ["source", "words", "start", ...(ownVideo(settings) ? ["model", "seed", "timeout_minutes"] : ["fps"])];
   if ((settings.drive?.source ?? "off") === "off") {
     if (m.name === "render") out = ["version", "again"];

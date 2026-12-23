@@ -33,13 +33,14 @@ description = "The picture as it was framed for the model"
 key = "model"
 type = "string"
 default = "auto"
-choices = ["auto", "idol", "triposplat", "lhmpp"]
+choices = ["auto", "idol", "triposplat", "lhmpp", "reconviagen"]
 label = "Splat model"
 help = """
 auto: the first of these that you have set up.
 idol: Idol. Handles real photos as well as drawn pictures.
 triposplat: TripoSplat. The model Idol was built from.
-lhmpp: LHM++. For people and human-like characters only; takes up to eight photos of the same one. It stands them up in a pose of its own. For non-commercial use."""
+lhmpp: LHM++. For people and human-like characters only; takes up to eight photos of the same one. It stands them up in a pose of its own. For non-commercial use.
+reconviagen: ReconViaGen. For one object in two to eight photos from different sides. For non-commercial use."""
 
 [[settings]]
 key = "stance"
@@ -139,3 +140,7 @@ when = "model=triposplat"
 [[requires]]
 model = "lhmpp"
 when = "model=lhmpp"
+
+[[requires]]
+model = "reconviagen"
+when = "model=reconviagen"

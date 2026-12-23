@@ -2,15 +2,12 @@
 
 from __future__ import annotations
 
-import json
-import shutil
-import subprocess
-import threading
 from pathlib import Path
 
 import numpy as np
 
-from splatlib import Splat, read_ply, write_ply
+import makerlib
+from splatlib import Splat, write_ply
 
 HERE = Path(__file__).resolve().parent / "people"
 PICTURE = (504, 840)  # width and height LHM++ was shown people at
@@ -60,46 +57,6 @@ def upright(splat: Splat) -> Splat:
 
 def make(stage, pictures: list, stance: str, out: Path, minutes: int) -> dict:
     """Runs LHM++ on the prepared pictures and writes the splat at ``out``."""
-    work = stage.out_dir / "_people"
-    shutil.rmtree(work, ignore_errors=True)
-    work.mkdir()
-    files = []
-    for i, picture in enumerate(pictures):
-        files.append(work / f"{i}.png")
-        picture.save(files[-1])
-    raw, log, facts = work / "person.ply", stage.out_dir / "people.log", {}
-    with open(log, "w") as fh:
-        run = subprocess.Popen([str(HERE / ".venv/bin/python"), str(HERE / "maker.py"), str(raw), stance, *map(str, files)],
-                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-        late = threading.Event()
-
-        def stop() -> None:
-            late.set()
-            run.kill()
-
-        clock = threading.Timer(minutes * 60, stop)
-        clock.start()
-        try:
-            for line in run.stdout:
-                if line.startswith("@@"):
-                    facts = json.loads(line[2:])
-                    stage.progress(facts["step"], facts["fraction"], facts["message"])
-                else:
-                    fh.write(line)
-            code = run.wait()
-        finally:
-            clock.cancel()
-            if run.poll() is None:
-                run.kill()
-                run.wait()
-    if late.is_set():
-        raise SystemExit(f"splat: LHM++ was not done after {minutes} minutes")
-    if code or not raw.is_file():
-        text = log.read_text(errors="replace")
-        if "OutOfMemoryError" in text:
-            raise SystemExit("splat: the graphics card ran out of memory. Close other programs that use it, or give fewer photos.")
-        last = (text.strip().splitlines() or ["it gave no reason"])[-1]
-        raise SystemExit(f"splat: LHM++ stopped: {last[:300]}; see people.log")
-    write_ply(out, upright(read_ply(raw)))
-    shutil.rmtree(work, ignore_errors=True)
+    made, facts = makerlib.make(stage, "LHM++", HERE, pictures, [stance], minutes)
+    write_ply(out, upright(made))
     return {"gpu_mib": facts.get("gpu_mib")}

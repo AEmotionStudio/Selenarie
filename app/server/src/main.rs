@@ -51,7 +51,7 @@ enum Cmd {
         /// PNG, JPEG or WebP photo.
         #[arg(conflicts_with_all = ["prompt", "splat"])]
         image: Option<PathBuf>,
-        /// Up to seven more photos of the same person, taken from other sides (needs the model lhmpp).
+        /// Up to seven more photos of the same object, taken from other sides. For a person add --set splat.model=lhmpp.
         #[arg(num_args = 0..=jobs::MOST_VIEWS, requires = "image")]
         more: Vec<PathBuf>,
         /// Describe the object instead of giving a photo; a picture is drawn from it first.

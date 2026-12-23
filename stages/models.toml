@@ -192,6 +192,29 @@ env = "stages/people/.venv"
 env_gb = 6.3
 
 [[model]]
+id = "reconviagen"
+title = "ReconViaGen"
+use = "Makes the splat of one object from two to eight photos of its sides"
+step = "Splat"
+size_gb = 9.3
+licence = "MIT, with a part built on VGGT, which is CC BY-NC 4.0"
+url = "https://huggingface.co/Stable-X/trellis-vggt-v0-2"
+terms = "noncommercial"
+instead = "Idol. It takes one photo and guesses the other sides."
+note = "The code and the main weights are MIT. The part that matches the photos, vggt-object-v0-1, comes without a licence of its own and names Meta's VGGT as its base, which is for non-commercial use."
+files = [
+  "stages/recon/vendor/ReconViaGen/trellis/pipelines/trellis_image_to_3d.py",
+  "models/recon/trellis-vggt-v0-2/pipeline.json",
+  "models/recon/trellis-vggt-v0-2/ckpts/slat_flow_img_dit_L_64l8p2_fp16.safetensors",
+  "models/recon/trellis-vggt-v0-2/ckpts/ss_vggt_cond.safetensors",
+  "models/recon/vggt-object-v0-1/model.safetensors",
+  "models/recon/dinov2-vitl14-reg/model.safetensors",
+]
+run = ["scripts/setup-recon.sh"]
+env = "stages/recon/.venv"
+env_gb = 5.5
+
+[[model]]
 id = "actionmesh"
 title = "ActionMeshV2"
 use = "Makes a splat follow a video"

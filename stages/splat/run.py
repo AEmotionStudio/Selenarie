@@ -1,4 +1,5 @@
-"""Splat stage: a cut-out object -> a Gaussian splat (Idol or TripoSplat on the project's ComfyUI, or LHM++ for people).
+"""Splat stage: a cut-out object -> a Gaussian splat (Idol or TripoSplat on the project's ComfyUI, LHM++ for people,
+or ReconViaGen for objects in several photos).
 
 The first two share one design and ComfyUI's own TripoSplat nodes. The picture is framed
 here and not by ComfyUI's node, which always frames closely: Idol wants more room.
@@ -15,6 +16,7 @@ STAGE_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(STAGE_DIR.parent))
 import headlib  # noqa: E402
 import peoplelib  # noqa: E402
+import reconlib  # noqa: E402
 from comfylib import Comfy, need_model, newest  # noqa: E402
 from splatlib import Splat, decode_camera, read_ply, write_ply  # noqa: E402
 from stagelib import Stage  # noqa: E402
@@ -134,19 +136,38 @@ def views_of(stage: Stage) -> list[Path]:
     return [stage.job_path(view) for result in results for view in result["metrics"].get("views") or []]
 
 
-def person(stage: Stage, cutout) -> None:
-    """LHM++: every photo is one more look at the same person."""
+def all_shown(stage: Stage, cutout, shown, most: int) -> tuple[list, list]:
+    """The cut-outs of the one subject, and each framed for the model; these are also saved side by side."""
     from PIL import Image
 
-    p = stage.params
     given = [cutout]
-    for path in views_of(stage)[:peoplelib.MOST - 1]:
+    for path in views_of(stage)[:most - 1]:
         with Image.open(path) as opened:
             given.append(opened.convert("RGBA"))
-    pictures = [picture for picture in map(peoplelib.shown, given) if picture]
-    if not pictures:
+    pairs = [(cut, picture) for cut in given if (picture := shown(cut))]
+    if not pairs:
         raise SystemExit("splat: the cut-out is empty; there is nothing to make a splat of")
+    given, pictures = map(list, zip(*pairs))
     peoplelib.side_by_side(pictures).save(stage.out_dir / "seen.png")
+    return given, pictures
+
+
+def one_object(stage: Stage, cutout) -> None:
+    """ReconViaGen: every photo shows another side of the same object."""
+    p = stage.params
+    cutouts, pictures = all_shown(stage, cutout, reconlib.shown, reconlib.MOST)
+    stage.require_free_gpu("load", needed_mib=reconlib.NEEDS)
+    out = stage.out_dir / "raw.ply"
+    facts = reconlib.make(stage, pictures, cutouts, int(p["seed"]), out, int(p["timeout_minutes"]))
+    warning = "Only one photo was given. This model is made for several; Idol does better with one." if len(pictures) == 1 else None
+    stage.finish({"splat": stage.relative(out), "seen": stage.relative(stage.out_dir / "seen.png")},
+                 {"model": "reconviagen", **facts, "camera": {k: round(v, 4) for k, v in facts["camera"].items()}, "photos": len(pictures), "warning": warning})
+
+
+def person(stage: Stage, cutout) -> None:
+    """LHM++: every photo is one more look at the same person."""
+    p = stage.params
+    _, pictures = all_shown(stage, cutout, peoplelib.shown, peoplelib.MOST)
     stage.require_free_gpu("load", needed_mib=peoplelib.NEEDS)
     out = stage.out_dir / "raw.ply"
     facts = peoplelib.make(stage, pictures, p["stance"], out, int(p["timeout_minutes"]))
@@ -170,6 +191,8 @@ def main() -> None:
         raise SystemExit(NOT_CUT_OUT)
     if choice == "lhmpp":
         return person(stage, cutout)
+    if choice == "reconviagen":
+        return one_object(stage, cutout)
     title, unet, decoder = MODELS[choice]
     framing = p["framing"]
     seen = framed(cutout, MARGINS[framing])
@@ -215,7 +238,7 @@ def main() -> None:
             "Set Room around the object to roomy, or try another seed." if framing == "close" else "Try another seed.")
         stage.log(warning)
     if ignored:
-        warning = (warning + " " if warning else "") + "Only your first photo was used: this model takes one. For several photos or drawn sides of a person choose lhmpp."
+        warning = (warning + " " if warning else "") + "Only your first photo was used: this model takes one. For several photos choose reconviagen, or lhmpp for a person."
     stage.finish({"splat": stage.relative(out), "seen": stage.relative(stage.out_dir / "seen.png")},
                  {"model": choice, "splats": len(splat), "camera": {k: round(v, 4) for k, v in camera.items()}, "framing": framing, "head": fit, "warning": warning})
 

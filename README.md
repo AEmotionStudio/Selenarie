@@ -4,13 +4,13 @@ Photo to Gaussian splat, on your own computer. Drop in a photo, or describe some
 
 Selenarie is *selenite*, a pale crystal named after the moon, and *reverie*. It is the sister of Anazurie, which makes textured 3D models.
 
-**This is an early version.** It makes single objects and animals from one photo, people from one to eight, and can make them move. Whole places are planned.
+**This is an early version.** It makes objects, animals and people from one photo or up to eight, and can make them move. Whole places are planned.
 
 ## What it does
 
 1. **Cuts the object out** of its background (BEN3 or BiRefNet).
 2. **Draws the other sides** of a person, when you have only one photo (FLUX.2 klein 4B).
-3. **Makes the splat** (Idol or TripoSplat). The sides the photo does not show are the model's guess; another seed gives another guess. **People** have a model of their own, LHM++, which can use several photos. Without it, in a full-length picture of a person or character the face is only a small patch, so the head is made again from a close-up and put on the body (**Sharper face**).
+3. **Makes the splat** (Idol or TripoSplat). The sides the photo does not show are the model's guess; another seed gives another guess. With **two to eight photos of the same object** ReconViaGen makes the splat, and shows the sides as they are. **People** have a model of their own, LHM++, which can use several photos. Without it, in a full-length picture of a person or character the face is only a small patch, so the head is made again from a close-up and put on the body (**Sharper face**).
 4. **Cleans and places it:** removes loose specks, turns the side in the photo to the front, and gives it a size in metres.
 5. **Makes it move**, if you like: as you describe in a sentence, or as in a video of yours. Your splat keeps its detail; only its parts move.
 6. **Films it:** a turntable, a swing, a rise, a push in, or a path through camera positions you save in the viewer. MP4, or WebM, ProRes and PNG with a transparent background.
@@ -60,6 +60,18 @@ scripts/studio.sh run photo.png --video clip.mp4
 scripts/studio.sh animate <job> --words "it nods slowly"  # a splat you already made
 ```
 
+## Several photos of one object
+
+Drop two to eight photos on the page and choose **One object, several sides**. Four photos, one from each side, already make a big difference; you need not say where they were taken from. Keep the object the same way up, whole in every photo, and in the same light. The first photo becomes the front.
+
+- It needs about 5.5 GB free on the graphics card and takes about 40 seconds.
+- Small lettering can come out garbled.
+- **One of its parts is built on Meta's VGGT, which is for non-commercial use**, so the Models page lists it as such.
+
+```sh
+scripts/studio.sh run front.png left.png back.png right.png
+```
+
 ## People
 
 Choose **Person** on the page and give one to eight photos of the same person in the same clothes. One is enough: the page then draws the left side, the back and the right side from it first, which takes just under a minute, and makes the splat from all four. If you have real photos from other sides, add them; they are better than drawn ones. Tick the check box to see the drawn sides before the splat is made, and to draw them again if one is wrong. The pose in the photos does not matter, because LHM++ stands the person up in a pose of its own.
@@ -71,7 +83,7 @@ Choose **Person** on the page and give one to eight photos of the same person in
 - **LHM++ needs the body models SMPL-X and FLAME, which are for non-commercial research only, and so are the people made with it.** Its support files come as pickle files, which can run code when opened. The setup reads only the numbers in them and turns them into safetensors; nothing else is opened.
 
 ```sh
-scripts/studio.sh run front.png side.png back.png        # several photos of one person
+scripts/studio.sh run front.png side.png back.png --set splat.model=lhmpp  # several photos of one person
 scripts/studio.sh run photo.png --set splat.model=lhmpp --set turnaround.sides=around  # one photo
 ```
 
