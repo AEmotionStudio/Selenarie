@@ -4,7 +4,7 @@ Photo to Gaussian splat, on your own computer. Drop in a photo, or describe some
 
 Selenarie is *selenite*, a pale crystal named after the moon, and *reverie*. It is the sister of Anazurie, which makes textured 3D models.
 
-**This is an early version.** It makes objects, animals and people from one photo or up to eight, and can make them move. Whole places are planned.
+**This is an early version.** It makes objects, animals and people from one photo or up to eight, and can make them move. It also makes places, such as a room or a garden, from many photos or a video.
 
 ## What it does
 
@@ -25,6 +25,7 @@ In the viewer you can cut parts away with a lasso or a box, and compare two spla
 - About 7 GB of disk space for the programs and 4 GB for the smallest set of models.
 - For moving splats, 32 GB of memory and about 20 GB more disk space (14 GB of models and 6 GB of programs), and another 37 GB to describe the movement in words. The graphics card should be free of other work.
 - For people, 14 GB more disk space (8 GB of models and 6 GB of programs).
+- For places, 6 GB more disk space for programs, and 3 GB for the model that makes one from a single photo, or 14 GB to have its surroundings made up as well (39 GB while it is set up).
 - `git`, `uv`, `node`, `pnpm`, `ffmpeg` and Rust.
 
 ## Start
@@ -85,6 +86,30 @@ Choose **Person** on the page and give one to eight photos of the same person in
 ```sh
 scripts/studio.sh run front.png side.png back.png --set splat.model=lhmpp  # several photos of one person
 scripts/studio.sh run photo.png --set splat.model=lhmpp --set turnaround.sides=around  # one photo
+```
+
+## Places
+
+Choose **Place** on the page and give 50 to 150 photos of a room, a garden or a street, or a video of walking through it. COLMAP finds where each picture was taken and gsplat fits the splat to them, so everything in it was in your pictures; nothing is made up. In the viewer you stand inside: drag to look around, walk with W A S D or the arrows, or press **Walk through** to follow the way your pictures were taken. The video follows it too.
+
+- Move sideways and let each picture show at least half of what the one before shows. Only turning where you stand gives no depth.
+- Film in one take, without cuts, fades or quick turns. Pictures that do not fit the others are left out, and the page says how many.
+- Photos do not tell how large a place is. It is assumed that you held the camera 1.5 m above the floor; you can set the size under **Clean up and place**.
+- It needs about 2 GB on the graphics card. Finding the cameras runs on the processor and takes most of the time: about 5 to 10 minutes in all for 100 pictures.
+- **Measure the result** holds some pictures back and tells how well the place shows them.
+
+**From a single photo** there are three ways:
+
+- **As it is:** what the photo shows, with its depth, in a few seconds (SHARP). The sharpest, and good for a small camera move; when you go further you see holes.
+- **All around:** everything beside and behind the photo is made up to fit it, so that you can turn all the way round (FlashWorld). It takes about a minute. Things from the photo sometimes turn up twice; another seed makes up another place.
+- **Walk ahead:** the same, along a way into the photo.
+
+They need about 6 GB on the graphics card. Hold the camera level or let some floor be in the picture: it is found and used to set the place upright. **SHARP is for non-commercial research only and FlashWorld for non-commercial use, and so are the places made with them.**
+
+```sh
+scripts/studio.sh run --place holiday/garden           # a folder of photos
+scripts/studio.sh run --place walk.mp4 --set place.quality=fine
+scripts/studio.sh run --place one.jpg --set place.one_photo="all around"
 ```
 
 ## Good photos

@@ -160,6 +160,7 @@ const isVideo = (file: unknown): file is string => typeof file === "string" && /
 
 /** The photo a job was made from. For a job from a video it is the first frame, once the cut-out has taken it. */
 export function photoOf(job: Job): string | null {
+  if (job.kind === "place") return job.stages.place?.outputs.first ?? null;
   const image = job.params.cutout?.image ?? job.params.splat?.image;
   if (isVideo(image)) return job.stages.cutout?.outputs.photo ?? null;
   return typeof image === "string" ? image : null;
@@ -173,6 +174,9 @@ export const sameVideo = (settings: Params) => ownVideo(settings) && !!settings.
 export const PEOPLE = "lhmpp";
 export const SIDES = "reconviagen";
 export const MOST_PHOTOS = 8;
+/** How many photos make a place, at the least and at the most. */
+export const FEWEST_OF_PLACE = 8;
+export const MOST_OF_PLACE = 200;
 
 /** A stage for the form: what the page sets in its own way, or what does nothing in such a job, is not shown. */
 export function fitting(m: Manifest, settings: Params): Manifest {
@@ -183,6 +187,8 @@ export function fitting(m: Manifest, settings: Params): Manifest {
     const own = ["gaussians", "framing", "sharper_face", "steps", "guidance"];
     out = model === PEOPLE ? [...own, "seed"] : model === SIDES ? [...own, "stance"] : ["stance"];
   }
+  if (m.name === "place") out = ["from", ...(settings.place?.from === "one" ? ["quality", "most_splats", "frames", "check", ...((settings.place.one_photo ?? "as it is") === "as it is" ? ["seed"] : [])] : ["one_photo", ...(settings.place?.walk ? [] : ["frames"])])];
+  if (m.name === "finish" && (settings.place?.photos || settings.place?.walk)) out = ["clean"]; // nothing is cut out of a place
   if (m.name === "drive") out = ["source", "words", "start", ...(ownVideo(settings) ? ["model", "seed", "timeout_minutes"] : ["fps"])];
   if ((settings.drive?.source ?? "off") === "off") {
     if (m.name === "render") out = ["version", "again"];
@@ -262,6 +268,9 @@ export function createJob(input: {
   views?: File[];
   splat?: File | null;
   video?: File | null;
+  /** Photos of a place, or a video of walking through it. */
+  place?: File[];
+  walk?: File | null;
   prompt?: string;
   name: string;
   params: Params;
@@ -274,6 +283,8 @@ export function createJob(input: {
   if (input.review) form.append("review", "1");
   if (input.image) form.append("image", input.image);
   for (const view of input.views ?? []) form.append("view", view);
+  for (const photo of input.place ?? []) form.append("photo", photo);
+  if (input.walk) form.append("walk", input.walk);
   if (input.prompt) form.append("prompt", input.prompt);
   if (input.splat) form.append("splat", input.splat);
   if (input.video) form.append("video", input.video);

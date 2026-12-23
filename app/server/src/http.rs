@@ -53,7 +53,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/models/progress", get(download_progress))
         .route("/api/models/stop", post(stop_download))
         .route("/api/events", get(events))
-        .route("/api/jobs", get(list_jobs).post(create_job).layer(DefaultBodyLimit::max(1100 * 1024 * 1024)))
+        .route("/api/jobs", get(list_jobs).post(create_job).layer(DefaultBodyLimit::max(4200 * 1024 * 1024)))
         .route("/api/disk", get(disk))
         .route("/api/slim", post(slim_all))
         .route("/api/jobs/{id}", get(get_job).delete(delete_job).patch(rename_job))
@@ -392,6 +392,16 @@ async fn receive(app: &App, dir: &FsPath, form: &mut Multipart) -> Result<Receiv
                     return Err(bad(format!("At most {} photos of one object or person can be used.", jobs::MOST_VIEWS + 1)));
                 }
                 *n += before as u8;
+            }
+            if matches!(kind, Upload::Photo(_) | Upload::Walk) && !app.hub.takes_places() {
+                return Err(bad("Places cannot be made here: the stage that makes them is missing."));
+            }
+            if let Upload::Photo(n) = &mut kind {
+                let before = uploads.iter().filter(|(k, _)| matches!(k, Upload::Photo(_))).count();
+                if before == jobs::MOST_PHOTOS {
+                    return Err(bad(format!("At most {} photos of a place can be used.", jobs::MOST_PHOTOS)));
+                }
+                *n += before as u16;
             }
             if kind == Upload::Video && !app.hub.takes_videos() {
                 return Err(bad("Videos cannot be used here: the stage that reads them is missing."));

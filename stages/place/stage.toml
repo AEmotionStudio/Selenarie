@@ -1,0 +1,121 @@
+name = "place"
+title = "Place"
+description = "Makes a room, a garden or another place from many photos, or from a video of walking through it. Everything in it was in your pictures; nothing is made up."
+order = 0
+kinds = ["place"]
+command = [".venv/bin/python", "run.py"]
+memory_gb = 14
+
+[[outputs]]
+key = "splat"
+file = "raw.ply"
+label = "Unfinished splat"
+kind = "file"
+description = "The place as it was fitted, upright and in metres"
+
+[[outputs]]
+key = "first"
+file = "first.jpg"
+label = "First picture"
+kind = "image"
+description = "The first of the pictures the place was made from"
+
+[[outputs]]
+key = "path"
+file = "path.json"
+label = "Way through the place"
+kind = "file"
+description = "Camera positions along the way your pictures were taken"
+
+[[settings]]
+key = "from"
+type = "string"
+default = "many"
+choices = ["many", "one"]
+label = "Made from"
+help = "Set by what you give: many photos or a video, or one photo."
+
+[[settings]]
+key = "one_photo"
+type = "string"
+default = "as it is"
+choices = ["as it is", "all around", "walk ahead"]
+label = "From one photo"
+help = """
+as it is: what the photo shows, with its depth. The sharpest; for small camera moves.
+all around: everything around you as well, made up to fit the photo. You can turn all the way.
+walk ahead: made up along a way forwards into the photo."""
+
+[[settings]]
+key = "quality"
+type = "string"
+default = "standard"
+choices = ["draft", "standard", "fine"]
+label = "Quality"
+help = """
+How long splats are fitted to the pictures.
+draft: about a minute. To see whether your pictures will do.
+standard: two to five minutes.
+fine: five to fifteen minutes. Sharper leaves, cloth and far backgrounds.
+Finding where the pictures were taken comes before that, and takes one to four minutes."""
+
+[[settings]]
+key = "most_splats"
+type = "int"
+default = 2000000
+min = 200000
+max = 5000000
+label = "Most splats"
+help = "It stops adding splats when there are this many. More need more memory wherever you use the place; a million makes a file of about 70 MB."
+
+[[settings]]
+key = "frames"
+type = "int"
+default = 0
+min = 0
+max = 300
+label = "Frames from the video"
+help = "How many frames of the video are used. The sharpest ones are taken, evenly spread along your way. 0: three for every second, but at least 100 and at most 200."
+
+[[settings]]
+key = "check"
+type = "bool"
+default = false
+label = "Measure the result"
+help = "Holds every eighth picture back and reports how well the place shows them, in decibels: above 25 is good. The place itself is a little better without."
+
+[[settings]]
+key = "seed"
+type = "int"
+default = 42
+min = 0
+max = 2147483647
+label = "Seed"
+help = "The starting number for the randomness. It makes little difference here."
+
+[[settings]]
+key = "photos"
+type = "path"
+role = "photos"
+label = "Photos"
+
+[[settings]]
+key = "walk"
+type = "path"
+role = "walk"
+label = "Video"
+
+[[requires]]
+model = "places"
+
+[[requires]]
+model = "sharp"
+when = "from=one"
+
+[[requires]]
+model = "flashworld"
+when = "from=one + one_photo=all around"
+
+[[requires]]
+model = "flashworld"
+when = "from=one + one_photo=walk ahead"

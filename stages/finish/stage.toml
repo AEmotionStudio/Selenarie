@@ -2,7 +2,7 @@ name = "finish"
 title = "Clean up and place"
 description = "Removes stray specks, turns the splat so that the side in the photo faces you, and gives it a size. Takes seconds and needs no model."
 order = 1
-kinds = ["object", "import"]
+kinds = ["object", "import", "place"]
 command = [".venv/bin/python", "run.py"]
 
 [[inputs]]

@@ -56,6 +56,16 @@
   let running = $state(false);
   let again = $state(true);
 
+  // A place is seen from inside: dragging turns the head, and keys, wheel or buttons walk.
+  const inside = $derived(!!about?.path?.length);
+  const ARM = 0.01; // how far before the eyes the point lies that OrbitControls turns around
+  const STEPS: Record<string, [number, number, number]> = {
+    KeyW: [0, 0, 1], ArrowUp: [0, 0, 1], KeyS: [0, 0, -1], ArrowDown: [0, 0, -1], KeyA: [-1, 0, 0], ArrowLeft: [-1, 0, 0],
+    KeyD: [1, 0, 0], ArrowRight: [1, 0, 0], KeyE: [0, 1, 0], KeyQ: [0, -1, 0],
+  };
+  const held = new Set<string>();
+  let hurry = false;
+
   let renderer: THREE.WebGLRenderer;
   let camera: THREE.PerspectiveCamera;
   let controls: OrbitControls;
@@ -103,13 +113,40 @@
     renderer.setAnimationLoop((now) => {
       // After a while in another tab it goes on where it was.
       if (running && !playing) goOn(Math.min(now - last, 100) / 1000);
+      if (inside && !playing && held.size) walk(Math.min(now - last, 100) / 1000);
       last = now;
       if (!playing) controls.update();
       renderer.render(scene, camera);
     });
+    const down = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLElement && !!e.target.closest("input, select, textarea, summary, [contenteditable]");
+      if (!inside || typing || e.ctrlKey || e.metaKey || e.altKey || !STEPS[e.code]) return;
+      e.preventDefault();
+      held.add(e.code);
+      hurry = e.shiftKey;
+    };
+    const up = (e: KeyboardEvent) => {
+      held.delete(e.code);
+      hurry = e.shiftKey;
+    };
+    const stop = () => held.clear();
+    const wheel = (e: WheelEvent) => {
+      if (!inside || playing || tool === "lasso") return;
+      e.preventDefault();
+      const ahead = camera.getWorldDirection(new THREE.Vector3());
+      shift(ahead.multiplyScalar(-Math.sign(e.deltaY) * 0.25));
+    };
+    addEventListener("keydown", down);
+    addEventListener("keyup", up);
+    addEventListener("blur", stop);
+    host.addEventListener("wheel", wheel, { passive: false });
     ready = true;
     return () => {
       playing = false;
+      removeEventListener("keydown", down);
+      removeEventListener("keyup", up);
+      removeEventListener("blur", stop);
+      host.removeEventListener("wheel", wheel);
       fit.disconnect();
       renderer.setAnimationLoop(null);
       mesh?.dispose();
@@ -161,6 +198,13 @@
         measure();
         if (other) other.position.x = apart();
         loading = "";
+        if (inside) floor = false; // it has one of its own
+        controls.enableZoom = controls.enablePan = !inside;
+        controls.rotateSpeed = inside ? -0.35 : 1;
+        if (!inside && camera.fov !== 35) {
+          camera.fov = 35;
+          camera.updateProjectionMatrix();
+        }
         home();
       },
     ).catch((error: unknown) => { // also when the movement does not fit the splat
@@ -227,7 +271,7 @@
     grid.scale.setScalar(reach * 2);
     // The floor stays under the still splat, even when a foot goes below it.
     grid.position.set((box.min.x + box.max.x) / 2, about ? about.middle[1] - about.size[1] / 2 : box.min.y, (box.min.z + box.max.z) / 2);
-    camera.near = reach / 500;
+    camera.near = inside ? 0.05 : reach / 500; // as in stages/render/run.py
     camera.far = reach * 100;
     camera.updateProjectionMatrix();
   }
@@ -248,7 +292,32 @@
     controls.target.copy(target);
     controls.update();
   }
-  const home = () => look(0, 8, 0.95);
+  const home = () => (inside ? stand(about!.path![0]) : look(0, 8, 0.95));
+
+  /** In a place: be where this camera was, and look around from there. */
+  function stand(key: CameraKey) {
+    show(key);
+    settle();
+  }
+  function settle() {
+    if (!inside) return;
+    controls.target.copy(camera.position).addScaledVector(camera.getWorldDirection(new THREE.Vector3()), ARM);
+    controls.update();
+  }
+  function shift(by: THREE.Vector3) {
+    camera.position.add(by);
+    controls.target.add(by);
+  }
+  function walk(seconds: number) {
+    const ahead = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
+    const side = new THREE.Vector3(-ahead.z, 0, ahead.x);
+    const by = new THREE.Vector3();
+    for (const key of held) {
+      const [x, y, z] = STEPS[key];
+      by.addScaledVector(side, x).addScaledVector(ahead, z).add(new THREE.Vector3(0, y, 0));
+    }
+    if (by.lengthSq()) shift(by.normalize().multiplyScalar(seconds * (hurry ? 4 : 1.4)));
+  }
   const likePhoto = () => look(about?.camera?.yaw ?? 0, about?.camera?.pitch ?? 0);
 
   $effect(() => {
@@ -359,7 +428,8 @@
 
   const round = (v: THREE.Vector3) => v.toArray().map((n) => +n.toFixed(5)) as [number, number, number];
   function keep() {
-    saved = [...saved, { position: round(camera.position), target: round(controls.target), fov: camera.fov }];
+    const target = inside ? camera.position.clone().addScaledVector(camera.getWorldDirection(new THREE.Vector3()), 2) : controls.target;
+    saved = [...saved, { position: round(camera.position), target: round(target), fov: camera.fov }];
   }
   function show(key: CameraKey) {
     camera.position.fromArray(key.position);
@@ -368,18 +438,21 @@
     camera.updateProjectionMatrix();
     camera.lookAt(controls.target);
   }
-  function play() {
+  function play(keys = saved) {
     playing = true;
     const began = performance.now();
     // The camera of a moving splat takes as long as the movement, as in the video (stages/render/run.py).
-    const takes = length ? 1000 * length : 1500 * (saved.length - 1);
+    const takes = length ? 1000 * length : (keys === saved ? 1500 : 700) * (keys.length - 1);
     const step = (now: number) => {
       if (!playing) return;
       const t = Math.min(1, Math.max(0, now - began) / takes);
-      show(through(saved, t));
+      show(through(keys, t));
       if (length) goTo(t * length);
       if (t < 1) requestAnimationFrame(step);
-      else playing = false;
+      else {
+        playing = false;
+        settle();
+      }
     };
     requestAnimationFrame(step);
   }
@@ -431,8 +504,16 @@
   </div>
   <div class="views">
     {#if about?.camera}<button type="button" title="From where the photo was taken" onclick={() => look(about.camera!.yaw, about.camera!.pitch)}>As in the photo</button>{/if}
-    <button type="button" onclick={home}>Front</button>
-    <button type="button" onclick={() => look(180, 8)}>Back</button>
+    {#if inside}
+      <button type="button" title="Where the first picture was taken" onclick={home}>Start</button>
+      {#if about!.path!.length > 1}<button type="button" class:on={playing} title="Along the way your pictures were taken" onclick={() => { if (playing) { playing = false; settle(); } else play(about!.path!); }}>{playing ? "Stop" : "Walk through"}</button>{/if}
+      {#each [["KeyW", "Forwards"], ["KeyS", "Backwards"]] as [key, label] (key)}
+        <button type="button" class="step" onpointerdown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); held.add(key); }} onpointerup={() => held.delete(key)} onpointercancel={() => held.delete(key)}>{label}</button>
+      {/each}
+    {:else}
+      <button type="button" onclick={home}>Front</button>
+      <button type="button" onclick={() => look(180, 8)}>Back</button>
+    {/if}
     <button type="button" class:on={floor} aria-pressed={floor} onclick={() => (floor = !floor)}>Floor</button>
     <button type="button" class:on={light} aria-pressed={light} title="Dark splats are easier to see on a light background" onclick={() => (light = !light)}>Light</button>
   </div>
@@ -453,7 +534,7 @@
         <ol>
           {#each saved as key, i (i)}
             <li>
-              <button type="button" class="link" onclick={() => show(key)}>Position {i + 1}</button>
+              <button type="button" class="link" onclick={() => stand(key)}>Position {i + 1}</button>
               <button type="button" class="link" aria-label={`Remove position ${i + 1}`} onclick={() => (saved = saved.filter((_, j) => j !== i))}>Remove</button>
             </li>
           {/each}
@@ -461,7 +542,7 @@
       {/if}
       <div class="row">
         <button type="button" onclick={keep}>Save this position</button>
-        <button type="button" disabled={saved.length < 2} onclick={() => (playing ? (playing = false) : play())}>{playing ? "Stop" : "Play"}</button>
+        <button type="button" disabled={saved.length < 2} onclick={() => { if (playing) { playing = false; settle(); } else play(); }}>{playing ? "Stop" : "Play"}</button>
         <button type="button" class="primary" disabled={saved.length < 2} onclick={() => onkeys?.(saved, length ? +length.toFixed(1) : undefined)}>{keysChanged ? "Make the video" : "Make it again"}</button>
       </div>
     </div>
@@ -491,6 +572,7 @@
     </div>
   {/if}
 
+  {#if inside && !loading && !failed && tool === "look"}<p class="keys">Drag to look around. Walk with W A S D or the arrows, up and down with E and Q, faster with Shift.</p>{/if}
   {#if loading}<p class="state" role="status">{loading}</p>{/if}
   {#if failed}<p class="state bad" role="alert">{failed}</p>{/if}
   {#if count && !loading}<p class="count">{count.toLocaleString("en")} splats</p>{/if}
@@ -666,6 +748,21 @@
     margin: 0;
     font-size: 0.75rem;
     color: var(--muted);
+    pointer-events: none;
+  }
+  .step {
+    touch-action: none;
+    user-select: none;
+  }
+  .keys {
+    position: absolute;
+    left: 0.75rem;
+    bottom: 0.6rem;
+    max-width: calc(100% - 9rem);
+    margin: 0;
+    font-size: 0.75rem;
+    color: #fff;
+    text-shadow: 0 0 4px #000;
     pointer-events: none;
   }
   .light .count {

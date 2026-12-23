@@ -315,17 +315,37 @@ pub enum Upload {
     Video,
     /// One more photo of what is in the photo, from another side, with its number: 1 for the first one after it.
     View(u8),
+    /// One photo of a place, with its number from 1.
+    Photo(u16),
+    /// A video of walking through a place.
+    Walk,
 }
 
 /// How many more photos of the same object or person a job takes, and where they are kept.
 pub const MOST_VIEWS: usize = 7;
 const VIEWS: &str = "input/views";
+/// How many photos of a place a job takes, and where they are kept.
+pub const MOST_PHOTOS: usize = 200;
+/// Cameras can be found from this many photos on. A single photo takes another way.
+pub const FEWEST_PHOTOS: usize = 8;
+const PHOTOS: &str = "input/photos";
 /// What makes a splat from several photos, unless the job says otherwise. For people that is lhmpp, which has to be asked for.
 const FOR_VIEWS: (&str, &str, &str) = ("splat", "model", "reconviagen");
 
 /// Whether a job can start from these files, with or without a description.
 pub fn check_start(uploads: &[Upload], prompt: bool) -> Result<(), String> {
     let video = uploads.contains(&Upload::Video);
+    let photos = uploads.iter().filter(|u| matches!(u, Upload::Photo(_))).count();
+    if photos > 0 || uploads.contains(&Upload::Walk) {
+        return match (photos, uploads.len()) {
+            _ if prompt => Err("A place cannot be made from a description.".into()),
+            (0, 1) => Ok(()),
+            (n, all) if n < all => Err("A place is made from photos or from one video, and from nothing else.".into()),
+            (n, _) if n > 1 && n < FEWEST_PHOTOS => Err(format!("A place is made from one photo, or from at least {FEWEST_PHOTOS}.")),
+            (n, _) if n > MOST_PHOTOS => Err(format!("At most {MOST_PHOTOS} photos of a place can be used.")),
+            _ => Ok(()),
+        };
+    }
     let views = uploads.iter().filter(|u| matches!(u, Upload::View(_))).count();
     if views > MOST_VIEWS {
         return Err(format!("At most {} photos of one object or person can be used.", MOST_VIEWS + 1));
@@ -348,6 +368,8 @@ impl Upload {
             "splat" => Some(Upload::Splat),
             "video" => Some(Upload::Video),
             "view" => Some(Upload::View(1)),
+            "photo" => Some(Upload::Photo(1)),
+            "walk" => Some(Upload::Walk),
             _ => None,
         }
     }
@@ -359,6 +381,8 @@ impl Upload {
             Upload::Splat => "splat",
             Upload::Video => "video",
             Upload::View(_) => "views",
+            Upload::Photo(_) => "photos",
+            Upload::Walk => "walk",
         }
     }
 
@@ -367,22 +391,23 @@ impl Upload {
         match self {
             Upload::Image | Upload::Video | Upload::View(_) => OBJECT,
             Upload::Splat => "import",
+            Upload::Photo(_) | Upload::Walk => "place",
         }
     }
 
     /// What to call it when a file of another type was sent.
     pub fn wanted(self) -> &'static str {
         match self {
-            Upload::Image | Upload::View(_) => "a PNG, JPEG or WebP image",
+            Upload::Image | Upload::View(_) | Upload::Photo(_) => "a PNG, JPEG or WebP image",
             Upload::Splat => "a Gaussian splat (PLY, SPZ, SOG, SPLAT or KSPLAT)",
-            Upload::Video => "a video (MP4, MOV, WebM or GIF)",
+            Upload::Video | Upload::Walk => "a video (MP4, MOV, WebM or GIF)",
         }
     }
 
     pub fn max_bytes(self) -> u64 {
         match self {
-            Upload::Image | Upload::View(_) => 64 * 1024 * 1024,
-            Upload::Splat | Upload::Video => 1024 * 1024 * 1024,
+            Upload::Image | Upload::View(_) | Upload::Photo(_) => 64 * 1024 * 1024,
+            Upload::Splat | Upload::Video | Upload::Walk => 1024 * 1024 * 1024,
         }
     }
 
@@ -393,6 +418,8 @@ impl Upload {
             Upload::Splat => sniff_splat(file_name, head).map(|e| format!("input/splat.{e}")),
             Upload::Video => sniff_video(head).map(|e| format!("input/video.{e}")),
             Upload::View(n) => sniff_image(head).map(|e| format!("{VIEWS}/{n}.{e}")),
+            Upload::Photo(n) => sniff_image(head).map(|e| format!("{PHOTOS}/{n:03}.{e}")),
+            Upload::Walk => sniff_video(head).map(|e| format!("input/walk.{e}")),
         }
     }
 }
@@ -557,6 +584,11 @@ impl Hub {
         self.manifests.iter().any(|m| m.settings.iter().any(|s| s.role.as_deref() == Some(Upload::View(1).role())))
     }
 
+    /// True when a job can make a place (the place stage is installed).
+    pub fn takes_places(&self) -> bool {
+        self.manifests.iter().any(|m| m.settings.iter().any(|s| s.role.as_deref() == Some(Upload::Walk.role())))
+    }
+
     /// True when jobs can be started from a description (the concept stage is installed).
     pub fn takes_prompts(&self) -> bool {
         self.manifest("concept").is_some_and(|m| m.setting("prompt").is_some() && m.setting("enabled").is_some())
@@ -604,6 +636,7 @@ impl Hub {
         };
         let (stage, key, model) = FOR_VIEWS;
         let chosen = params.get(stage).and_then(|p| p.get(key)).and_then(Value::as_str).is_some_and(|v| v != "auto");
+        let film = params.get("render").cloned().unwrap_or_default();
         let mut set = |stage: &str, key: &str, value: Value| {
             if self.manifest(stage).is_some_and(|m| m.setting(key).is_some()) {
                 let entry = params.entry(stage.to_string()).or_insert_with(|| Value::Object(Map::new()));
@@ -613,14 +646,22 @@ impl Hub {
             }
         };
         for (upload, rel) in uploads {
-            // All further photos go by their folder.
-            let path = if matches!(upload, Upload::View(_)) { VIEWS } else { rel };
+            // Photos that come in numbers go by their folder.
+            let path = match upload {
+                Upload::View(_) => VIEWS,
+                Upload::Photo(_) => PHOTOS,
+                _ => rel,
+            };
             for (stage, key) in by_role(upload.role()) {
                 set(&stage, &key, Value::String(path.to_string()));
             }
             if *upload == Upload::Video {
                 set("drive", "source", Value::String("video".into()));
             }
+        }
+        let one = uploads.len() == 1 && matches!(start, Some((Upload::Photo(_), _)));
+        if kind == "place" {
+            set("place", "from", if one { "one" } else { "many" }.into());
         }
         if !chosen && uploads.iter().any(|(upload, _)| matches!(upload, Upload::View(_))) {
             set(stage, key, Value::String(model.into()));
@@ -629,6 +670,14 @@ impl Hub {
         if let Some((Upload::Video, rel)) = start {
             for (stage, key) in by_role(Upload::Image.role()) {
                 set(&stage, &key, Value::String(rel.clone()));
+            }
+        }
+        // Nobody wants to see a room from outside its walls.
+        if kind == "place" && film.get("move").is_none_or(|m| m == "walk") {
+            for (key, value) in [("move", Value::from("walk")), ("seconds", 12.into()), ("shape", "wide".into())] {
+                if film.get(key).is_none() && !(one && key == "seconds") {
+                    set("render", key, value);
+                }
             }
         }
         if let Some(prompt) = prompt {
@@ -2159,6 +2208,20 @@ mod tests {
         assert!(check_start(&[View(1)], false).is_err() && check_start(&[Splat, View(1)], false).is_err() && check_start(&[View(1)], true).is_err());
         assert!(check_start(&[Image, View(1), View(2), View(3), View(4), View(5), View(6), View(7), View(8)], false).is_err());
         assert!(check_start(&[], false).is_err() && check_start(&[Image, Splat], false).is_err() && check_start(&[Image], true).is_err() && check_start(&[Video], true).is_err());
+    }
+
+    #[test]
+    fn a_place_starts_from_photos_or_a_walk() {
+        use Upload::*;
+        let photos = |n: u16| check_start(&(1..=n).map(Photo).collect::<Vec<_>>(), false);
+        assert!(photos(1).is_ok() && photos(8).is_ok() && photos(200).is_ok() && check_start(&[Walk], false).is_ok());
+        assert!(photos(2).is_err() && photos(7).is_err() && photos(201).is_err());
+        for bad in [&[Photo(1), Walk][..], &[Photo(1), Image], &[Walk, Video], &[Walk, Splat]] {
+            assert!(check_start(bad, false).is_err(), "{bad:?}");
+        }
+        assert!(check_start(&[Walk], true).is_err());
+        assert_eq!(Photo(7).target("a.jpg", b"\xff\xd8\xff").as_deref(), Some("input/photos/007.jpg"));
+        assert_eq!((Photo(1).job_kind(), Walk.job_kind()), ("place", "place"));
     }
 
     #[test]

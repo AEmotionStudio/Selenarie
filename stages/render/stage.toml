@@ -2,7 +2,7 @@ name = "render"
 title = "Video"
 description = "Films the splat with a moving camera. Change the move and film again as often as you like; the splat stays as it is."
 order = 4
-kinds = ["object", "import"]
+kinds = ["object", "import", "place"]
 command = [".venv/bin/python", "run.py"]
 reuse = true
 
@@ -47,13 +47,14 @@ label = "Make a video"
 key = "move"
 type = "string"
 default = "turntable"
-choices = ["turntable", "swing", "rise", "push in", "by hand"]
+choices = ["turntable", "swing", "rise", "push in", "walk", "by hand"]
 label = "Camera move"
 help = """
 turntable: once around it; repeats without a jump.
 swing: from side to side in front, showing mostly the side in the photo.
 rise: around it while climbing from low to high.
 push in: slowly towards it from the front.
+walk: through a place, along the way its pictures were taken.
 by hand: through the camera positions you saved in the viewer."""
 
 [[settings]]

@@ -109,10 +109,13 @@ def main() -> None:
     stage = Stage(STAGE_DIR)
     p = stage.params
     camera = model = None
+    way = []
     if p["splat"]:
         source = stage.job_path(p["splat"])
     else:
-        result = stage.previous_result("splat")
+        place = stage.optional_result("place")
+        result = place or stage.previous_result("splat")
+        way = json.loads(stage.job_path(place["outputs"]["path"]).read_text()) if place else []
         source, camera, model = stage.job_path(result["outputs"]["splat"]), result["metrics"]["camera"], result["metrics"]["model"]
     if not source.is_file():
         raise SystemExit(f"finish: splat not found: {source}")
@@ -128,10 +131,12 @@ def main() -> None:
     if edits:
         splat = splat.kept(after_edits(splat.points().astype(np.float64), edits))
     by_hand = before - len(splat)
-    if len(splat) and p["clean"] != "off":
+    # In a place, what stands on its own is a lamp or the house across the street.
+    clean = "off" if way else p["clean"]
+    if len(splat) and clean != "off":
         stage.progress("clean", 0.3, "Looking for loose bits")
-        share = parts(splat.points(), splat.opacity(), faint=p["clean"] == "specks")
-        limit = SPECK if p["clean"] == "specks" else share.max()
+        share = parts(splat.points(), splat.opacity(), faint=clean == "specks")
+        limit = SPECK if clean == "specks" else share.max()
         splat = splat.kept(share >= min(limit, share.max()))
     if not len(splat):
         raise SystemExit("finish: nothing is left of the splat; undo the last cuts")
@@ -171,11 +176,13 @@ def main() -> None:
         "middle": [round(float(v), 5) for v in middle],
         # Where the photo was taken from, in the finished splat.
         "camera": camera and {k: round(v, 4) for k, v in seen_from(rotation @ camera_at(camera["yaw"], camera["pitch"], 1.0)).items()},
+        # The way through a place: camera positions along which its pictures were taken.
+        **({"path": [{**key, **{k: [round(float(v), 4) for v in matrix[:3, :3] @ key[k] + matrix[:3, 3]] for k in ("position", "target")}} for key in way]} if way else {}),
         "matrix": [float(v) for v in matrix.T.ravel()],
     }
     (stage.out_dir / "splat.json").write_text(json.dumps(about, indent=2))
     warning = None
-    if p["clean"] != "off" and loose > 0.05 * before:
+    if clean != "off" and loose > 0.05 * before:
         warning = f"The clean-up removed {100 * loose / before:.0f} % of the splats. If a part is missing, switch the clean-up off."
     stage.log(f"{before} splats, {by_hand} removed by hand, {loose} loose, {len(splat)} left")
     stage.finish({"splat": stage.relative(out), "about": stage.relative(stage.out_dir / "splat.json")},

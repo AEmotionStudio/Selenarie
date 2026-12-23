@@ -2,7 +2,7 @@ name = "export"
 title = "Other file types"
 description = "Writes the splat for the web, for game engines and for other programs. The PLY from the step before is always there."
 order = 5
-kinds = ["object", "import"]
+kinds = ["object", "import", "place"]
 command = [".venv/bin/python", "run.py"]
 reuse = true
 

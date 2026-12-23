@@ -215,6 +215,56 @@ env = "stages/recon/.venv"
 env_gb = 5.5
 
 [[model]]
+id = "places"
+title = "COLMAP and gsplat"
+use = "Make a place, such as a room or a garden, from many photos or a video"
+step = "Place"
+size_gb = 0.1
+licence = "BSD-3-Clause; Apache-2.0"
+url = "https://github.com/colmap/colmap"
+terms = "open"
+sets = ["commercial", "best"]
+note = "These are programs, not models: they work from your pictures alone and make nothing up."
+files = ["stages/place/.venv/bin/python"]
+run = ["scripts/setup-place.sh"]
+env = "stages/place/.venv"
+env_gb = 5.5
+
+[[model]]
+id = "sharp"
+title = "SHARP"
+use = "Make a place from a single photo, for small camera moves"
+step = "Place"
+size_gb = 2.8
+licence = "Apple Machine Learning Research Model License"
+url = "https://huggingface.co/apple/Sharp"
+terms = "noncommercial"
+instead = "Many photos or a video of the place. They show all of it."
+needs = ["places"]
+files = ["stages/place/vendor/ml-sharp/src/sharp/models/predictor.py", "models/place/sharp.safetensors"]
+run = ["scripts/setup-sharp.sh"]
+
+[[model]]
+id = "flashworld"
+title = "FlashWorld"
+use = "Makes up everything around a single photo, so that you can turn or walk in it"
+step = "Place"
+size_gb = 10.6
+licence = "CC BY-NC-SA 4.0"
+url = "https://huggingface.co/imlixinyang/FlashWorld"
+terms = "noncommercial"
+instead = "Many photos or a video of the place. They show it as it is."
+note = "The download is 24 GB and becomes 11 GB when it is converted, so it needs 36 GB of free space for a while."
+needs = ["places", "sharp"]
+files = [
+  "stages/place/vendor/FlashWorld/models/transformer_wan.py",
+  "models/place/flashworld/transformer.safetensors",
+  "models/place/flashworld/splats.safetensors",
+  "models/place/flashworld/pictures.safetensors",
+]
+run = ["scripts/setup-flashworld.sh"]
+
+[[model]]
 id = "actionmesh"
 title = "ActionMeshV2"
 use = "Makes a splat follow a video"

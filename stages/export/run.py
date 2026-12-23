@@ -7,6 +7,8 @@ import shutil
 import sys
 from pathlib import Path
 
+import numpy as np
+
 STAGE_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(STAGE_DIR.parent))
 from splatlib import camera_at, convert, graphics_card, not_as_spz, number, SPZ_TURN  # noqa: E402
@@ -18,11 +20,15 @@ FILES = {"spz": "splat.spz", "sog": "splat.sog", "page": "splat.html", "glb": "s
 MOVING = {"moving_page": "moving.html", "sequence": "sequence.zip"}
 PLAYER = STAGE_DIR.parents[1] / "app/ui/dist/player.js"
 OFF = {"enabled": False}
+AROUND = 4.0  # metres: the least that a collision mesh of a place reaches
 
 
 def page_settings(about: dict) -> dict:
     """How the web page shows the splat: from the front, whole, on the studio's dark background."""
     reach = max(max(about["size"]), 1e-6)
+    camera = {"position": camera_at(20, 10, 2.4 * reach, about["middle"]), "target": about["middle"], "fov": 40}
+    if about.get("path"):  # inside a place, where the first picture was taken
+        camera = {key: about["path"][0][key] for key in camera}
     return {
         "version": 2, "tonemapping": "none", "highPrecisionRendering": False, "background": {"color": [0.063, 0.063, 0.078]},
         "postEffectSettings": {
@@ -30,9 +36,28 @@ def page_settings(about: dict) -> dict:
             "grading": {**OFF, "brightness": 0, "contrast": 1, "saturation": 1, "tint": [1, 1, 1]},
             "vignette": {**OFF, "intensity": 0.5, "inner": 0.3, "outer": 0.75, "curvature": 1}, "fringing": {**OFF, "intensity": 0.5},
         },
-        "animTracks": [], "annotations": [], "startMode": "default",
-        "cameras": [{"initial": {"position": camera_at(20, 10, 2.4 * reach, about["middle"]), "target": about["middle"], "fov": 40}}],
+        "animTracks": [walk(about["path"])] if len(about.get("path") or []) > 1 else [], "annotations": [], "startMode": "animTrack" if len(about.get("path") or []) > 1 else "default",
+        "cameras": [{"initial": camera}],
     }
+
+
+def walk(way: list[dict]) -> dict:
+    """The way through a place for the web page, there and back. Without one the viewer circles, which leads through walls."""
+    return {"name": "walk", "duration": len(way), "frameRate": 30, "target": "camera", "loopMode": "pingpong", "interpolation": "spline", "smoothness": 1,
+            "keyframes": {"times": [30 * i for i in range(len(way))],
+                          "values": {"position": [v for key in way for v in key["position"]], "target": [v for key in way for v in key["target"]], "fov": [key["fov"] for key in way]}}}
+
+
+def ground(splat: Path, about: dict, out: Path) -> float:
+    """Writes the part of a place that someone can walk in, without its far background. Returns the size of its cells."""
+    from splatlib import read_ply, write_ply
+
+    whole, way = read_ply(splat), np.array([key["position"] for key in about["path"]])
+    span = max(float(np.ptp(way, axis=0).max()), AROUND)
+    low, high = way.min(axis=0) - span, way.max(axis=0) + span
+    points = whole.points()
+    write_ply(out, whole.kept(((points > low) & (points < high)).all(axis=1)))
+    return max(float((high - low).max()) / 200, 0.05)
 
 
 def job_name(stage: Stage) -> str:
@@ -110,8 +135,11 @@ def main() -> None:
             settings.unlink()
         elif key == "collision":
             # Cells of 1/64 of its longest side; the filling options are for rooms, not for objects.
-            cell = max(max(about["size"]) / 64, 1e-6)
-            convert(splat, stage.out_dir / "splat.voxel.json", "--voxel-size", number(cell), "--collision-mesh", "smooth", gpu=gpu)
+            cell, part = max(max(about["size"]) / 64, 1e-6), splat
+            if about.get("path"):
+                part = stage.out_dir / "splat.voxel.ply"
+                cell = ground(splat, about, part)
+            convert(part, stage.out_dir / "splat.voxel.json", "--voxel-size", number(cell), "--collision-mesh", "smooth", gpu=gpu)
             for left in stage.out_dir.glob("splat.voxel.*"):
                 left.unlink()
         else:

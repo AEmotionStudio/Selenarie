@@ -46,7 +46,7 @@ enum Cmd {
         action: Option<ModelsCmd>,
     },
     /// Turn one photo, a description, a video or a splat file of your own into a finished splat and wait for it.
-    #[command(group(clap::ArgGroup::new("source").required(true).multiple(true).args(["image", "prompt", "splat", "video"])))]
+    #[command(group(clap::ArgGroup::new("source").required(true).multiple(true).args(["image", "prompt", "splat", "video", "place"])))]
     Run {
         /// PNG, JPEG or WebP photo.
         #[arg(conflicts_with_all = ["prompt", "splat"])]
@@ -64,6 +64,9 @@ enum Cmd {
         /// Start from a splat you already have (PLY, SPZ, SOG, SPLAT or KSPLAT), to clean, film and export it.
         #[arg(long)]
         splat: Option<PathBuf>,
+        /// Make a place, such as a room or a garden, from many overlapping photos, a folder of them, or one video of walking through it.
+        #[arg(long, num_args = 1.., conflicts_with_all = ["image", "prompt", "splat", "video"])]
+        place: Vec<PathBuf>,
         /// Name shown for the job.
         #[arg(long)]
         name: Option<String>,
@@ -180,6 +183,35 @@ fn overlay(base: &Map<String, Value>, over: &Value) -> Value {
         }
     }
     Value::Object(out)
+}
+
+/// The files a place is made from: photos, those in a folder, or one video.
+fn files_of_place(given: &[PathBuf]) -> Result<Vec<(Upload, PathBuf)>, String> {
+    let ending = |p: &Path| p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    if let [one] = given
+        && ["mp4", "mov", "webm", "gif"].contains(&ending(one).as_str())
+    {
+        return Ok(vec![(Upload::Walk, one.clone())]);
+    }
+    let mut photos = Vec::new();
+    for path in given {
+        if path.is_dir() {
+            let entries = std::fs::read_dir(path).map_err(|e| format!("{}: {e}", path.display()))?.flatten().map(|e| e.path());
+            let mut found: Vec<_> = entries.filter(|p| ["jpg", "jpeg", "png", "webp"].contains(&ending(p).as_str())).collect();
+            if found.is_empty() {
+                return Err(format!("{}: there are no photos in this folder", path.display()));
+            }
+            found.sort();
+            photos.extend(found);
+        } else {
+            photos.push(path.clone());
+        }
+    }
+    let files: Vec<_> = (1..).zip(photos).map(|(n, path)| (Upload::Photo(n), path)).collect();
+    if !files.is_empty() {
+        jobs::check_start(&files.iter().map(|(kind, _)| *kind).collect::<Vec<_>>(), false)?;
+    }
+    Ok(files)
 }
 
 /// Start the job with `start`, then report its progress until it stops;
@@ -388,7 +420,7 @@ async fn run(cli: Cli) -> Result<ExitCode, String> {
             println!("{} {}", term::green("Freed"), term::bytes(total));
             Ok(ExitCode::SUCCESS)
         }
-        Cmd::Run { image, more, prompt, video, splat, name, preset, set, review } => {
+        Cmd::Run { image, more, prompt, video, splat, place, name, preset, set, review } => {
             let base = match &preset {
                 None => Map::new(),
                 Some(name) => {
@@ -404,9 +436,16 @@ async fn run(cli: Cli) -> Result<ExitCode, String> {
                 Some(text) => Some(jobs::clean_prompt(&text)?),
                 None => None,
             };
+            // A folder of photos gives its name; one of its photos would say little.
+            let folder = place.first().filter(|p| p.is_dir()).and_then(|p| p.canonicalize().ok()).and_then(|p| Some(p.file_name()?.to_str()?.to_string()));
+            let place = files_of_place(&place)?;
+            if !place.is_empty() && !hub.takes_places() {
+                return Err("the stage that makes places is missing".into());
+            }
             let (id, dir) = hub.new_job_dir()?;
             let mut given = vec![(Upload::Image, image.clone()), (Upload::Splat, splat.clone()), (Upload::Video, video.clone())];
             given.extend((1..).zip(&more).map(|(n, path)| (Upload::View(n), Some(path.clone()))));
+            given.extend(place.iter().map(|(kind, path)| (*kind, Some(path.clone()))));
             let mut uploads = Vec::new();
             for (kind, path) in given {
                 if let Some(path) = path {
@@ -419,7 +458,7 @@ async fn run(cli: Cli) -> Result<ExitCode, String> {
                     }
                 }
             }
-            let name = name.unwrap_or_else(|| match (&prompt, image.as_ref().or(splat.as_ref()).or(video.as_ref())) {
+            let name = name.or(folder).unwrap_or_else(|| match (&prompt, image.as_ref().or(splat.as_ref()).or(video.as_ref()).or(place.first().map(|(_, path)| path))) {
                 (Some(text), _) => jobs::name_from_prompt(text),
                 (None, Some(file)) => file.file_stem().and_then(|s| s.to_str()).unwrap_or("Untitled").to_string(),
                 (None, None) => "Untitled".to_string(),

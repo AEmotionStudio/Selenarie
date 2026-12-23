@@ -1,0 +1,216 @@
+import json
+import sys
+
+import numpy as np
+from conftest import STAGES, load, make_splat
+from PIL import Image
+
+import splatlib
+
+sys.path.insert(0, str(STAGES / "place"))
+import around  # noqa: E402
+import cameras  # noqa: E402
+import one  # noqa: E402
+import photos  # noqa: E402
+
+place, finish, render, export = load("place"), load("finish"), load("render"), load("export")
+
+
+def looking(at, to):
+    """From the world, y up, to a camera there: x right, y down, z forward."""
+    ahead = np.subtract(to, at) / np.linalg.norm(np.subtract(to, at))
+    right = np.cross(ahead, [0, 1, 0])
+    right /= np.linalg.norm(right)
+    turn = np.stack([right, np.cross(ahead, right), ahead])
+    return np.vstack([np.column_stack([turn, -turn @ at]), [0, 0, 0, 1]])
+
+
+def room():
+    """Cameras 1.5 m above the floor going round a room and looking at its middle, with points on floor and walls."""
+    rng = np.random.default_rng(3)
+    turn = np.linspace(0, 1.5 * np.pi, 40)
+    eyes = np.column_stack([1.5 * np.sin(turn), np.full(40, 1.5), 1.5 * np.cos(turn)])
+    floor = rng.uniform([-3, 0, -3], [3, 0, 3], (3000, 3))
+    walls = rng.uniform([-3, 0, -3], [3, 2.5, 3], (3000, 3))
+    walls[:, 0] = np.where(rng.random(3000) < 0.5, -3, 3)
+    return eyes, np.stack([looking(e, [0, 0.8, 0]) for e in eyes]), np.concatenate([floor, walls])
+
+
+def test_a_tilted_place_is_set_on_its_floor():
+    eyes, views, points = room()
+    # What COLMAP finds has any size, turn and origin.
+    tilt = np.linalg.qr(np.random.default_rng(5).normal(size=(3, 3)))[0]
+    tilt *= np.sign(np.linalg.det(tilt))
+    there = np.eye(4)
+    there[:3, :3], there[:3, 3] = 0.37 * tilt, [4, -2, 9]
+    moved = views @ np.linalg.inv(there)
+    moved[:, :3] /= np.linalg.norm(moved[:, 0, :3], axis=1)[:, None, None]
+    cloud = points @ there[:3, :3].T + there[:3, 3]
+    matrix = cameras.upright(moved, cloud)
+    at = cameras.eyes(moved) @ matrix[:3, :3].T + matrix[:3, 3]
+    done = cloud @ matrix[:3, :3].T + matrix[:3, 3]
+    assert np.allclose(at[:, 1], 1.5, atol=0.02)
+    assert np.allclose(done[:3000, 1], 0, atol=0.02)
+    assert np.allclose(np.linalg.norm(at[0] - at[20]), np.linalg.norm(eyes[0] - eyes[20]), rtol=0.02)
+    ahead = matrix[:3, :3] @ moved[0, 2, :3]
+    assert ahead[2] < 0 and abs(ahead[0]) < 1e-6  # the first picture looks away from us
+    lenses = np.broadcast_to([[800.0, 0, 400], [0, 800, 300], [0, 0, 1]], (40, 3, 3))
+    way = cameras.path(moved, lenses, [600] * 40, cloud, matrix)
+    assert 2 < len(way) <= 24 and np.allclose(way[0]["position"], at[0], atol=0.15)
+    assert way[0]["fov"] == cameras.WIDE  # the photos saw 41 degrees
+    for key in way:
+        assert abs(key["position"][1] - 1.5) < 0.05 and np.linalg.norm(np.subtract(key["target"], key["position"])) > 0.4
+
+
+def test_a_straight_walk_with_a_lowered_camera_stays_level():
+    rng = np.random.default_rng(4)
+    eyes = np.column_stack([rng.normal(0, 0.03, 40), 1.5 + rng.normal(0, 0.03, 40), -np.linspace(0, 12, 40)])
+    views = np.stack([looking(e, e + [rng.normal(0, 0.02), -0.25, -1]) for e in eyes])
+    points = rng.uniform([-3, 0, -14], [3, 0, 0], (3000, 3))
+    matrix = cameras.upright(views, points)
+    at = eyes @ matrix[:3, :3].T + matrix[:3, 3]
+    assert abs(at[0, 1] - at[-1, 1]) < 0.3  # over 12 metres
+
+
+def test_a_way_ends_where_the_pictures_jump():
+    points = np.random.default_rng(1).uniform(-5, 5, (200, 3))
+    eyes = np.array([[0.2 * i + (30 if i >= 20 else 0), 1.5, 0] for i in range(30)])
+    views = np.stack([looking(e, e + [0, 0, -1]) for e in eyes])
+    lenses = np.broadcast_to(np.diag([500.0, 500, 1]), (30, 3, 3))
+    way = cameras.path(views, lenses, [500] * 30, points, np.eye(4))
+    assert max(k["position"][0] for k in way) < 5
+
+
+def test_fitted_splats_land_where_the_cameras_saw_them():
+    rng = np.random.default_rng(2)
+    means = rng.normal(size=(50, 3)).astype(np.float32)
+    made = {"means": means, "sh0": np.zeros((50, 1, 3)), "opacities": np.r_[np.full(49, 2.0), -9.0],
+            "scales": np.tile(np.log([0.3, 0.1, 0.01]), (50, 1)), "quats": rng.normal(size=(50, 4))}
+    matrix = np.eye(4)
+    turn = finish.turned(1, 70)
+    matrix[:3, :3], matrix[:3, 3] = 2 * turn, [1, 2, 3]
+    splat = place.as_splat(made, matrix)
+    assert len(splat) == 49  # the faint one is gone
+    assert np.allclose(splat.points(), means[:49] @ matrix[:3, :3].T + matrix[:3, 3], atol=1e-4)
+    # Its longest side turns with it.
+    w, x, y, z = (made["quats"][0] / np.linalg.norm(made["quats"][0]))
+    long = np.array([1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y)])
+    w, x, y, z = (float(splat.column(f"rot_{i}")[0]) for i in range(4))
+    now = np.array([1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y)]) * splatlib.TO_WORLD
+    assert abs(abs(now @ (turn @ long)) - 1) < 1e-4
+    assert np.allclose(np.exp(splat.column("scale_0")), 0.6, atol=1e-4)
+
+
+def test_frames_are_sharp_and_spread_over_the_way():
+    sharp = np.ones(100)
+    sharp[7::10] = 5
+    assert photos.picked(sharp, np.ones(100), 10) == list(range(7, 100, 10))
+    still = np.r_[np.zeros(50), np.ones(50)]  # standing still for the first half
+    assert sum(i < 50 for i in photos.picked(np.ones(100), still, 20)) <= 3
+    assert photos.picked(np.ones(5), np.ones(5), 10) == [0, 1, 2, 3, 4]
+
+
+def test_photos_are_upright_small_enough_and_sorted_by_lens(tmp_path):
+    given = tmp_path / "given"
+    given.mkdir()
+    turned = Image.Exif()
+    turned[0x0112] = 6
+    Image.new("RGB", (3200, 2400)).save(given / "001.jpg")
+    Image.new("RGB", (3200, 2400)).save(given / "002.jpg", exif=turned)
+    Image.new("RGB", (640, 480)).save(given / "003.png")
+    (given / "note.txt").write_text("no photo")
+    assert photos.prepare(given, tmp_path / "out") == 3
+    sizes = {p.name: (p.parent.name, Image.open(p).size) for p in (tmp_path / "out").rglob("*.jpg")}
+    assert [sizes[f"00{i}.jpg"][1] for i in (1, 2, 3)] == [(1600, 1200), (1200, 1600), (640, 480)]
+    assert len({folder for folder, _ in sizes.values()}) == 3
+
+
+def finished(tmp_path, params):
+    """A place through the finish stage: a room with a lamp hanging on its own."""
+    points = np.concatenate([room()[2], np.random.default_rng(0).normal([0, 2, 0], 0.02, (30, 3))])
+    (tmp_path / "place").mkdir()
+    splatlib.write_ply(tmp_path / "place/raw.ply", make_splat(points))
+    way = [{"position": [0, 1.5, 2 - i], "target": [0, 1.5, 1 - i], "fov": 60} for i in range(4)]
+    (tmp_path / "place/path.json").write_text(json.dumps(way))
+    (tmp_path / "place/result.json").write_text(json.dumps({"outputs": {"splat": "place/raw.ply", "path": "place/path.json"}, "metrics": {"camera": None, "model": None}}))
+    from test_splats import run
+    run(finish, tmp_path, "finish", params)
+    return points, json.loads((tmp_path / "finish/splat.json").read_text())
+
+
+def test_a_place_keeps_its_loose_things_and_its_way(tmp_path):
+    points, about = finished(tmp_path, {"turn": 90.0})
+    assert len(splatlib.read_ply(tmp_path / "finish/splat.ply")) == len(points)
+    matrix = np.array(about["matrix"]).reshape(4, 4).T
+    assert np.allclose(about["path"][0]["position"], matrix[:3, :3] @ [0, 1.5, 2] + matrix[:3, 3], atol=1e-3)
+    page = export.page_settings(about)["cameras"][0]["initial"]
+    assert page == about["path"][0]
+    assert export.page_settings(about)["startMode"] == "animTrack"
+    track = export.page_settings(about)["animTracks"][0]["keyframes"]
+    assert len(track["times"]) == 4 and len(track["values"]["position"]) == 12 and track["values"]["position"][:3] == page["position"]
+
+
+def test_the_walk_is_even_and_stays_on_the_way():
+    x = np.concatenate([np.linspace(0, 0.5, 30), np.linspace(0.6, 4, 12)])  # slowly at first
+    views = np.stack([looking([v, 1.5, 0], [v, 1.5, -1]) for v in x])
+    lenses = np.broadcast_to(np.diag([500.0, 500, 1]), (len(x), 3, 3))
+    keys = cameras.path(views, lenses, [500] * len(x), np.random.default_rng(1).uniform(-5, 5, (200, 3)), np.eye(4))
+    about = {"path": keys, "size": [1, 1, 1], "middle": [0, 0, 0]}
+    p = {"move": "walk", "reverse": False, "seconds": 4, "fps": 25}
+    steps = np.diff([k["position"][0] for k in render.camera_track(p, about, 16 / 9)])
+    assert (steps > 0).all() and steps.max() < 2 * steps.mean()
+    back = render.camera_track({**p, "reverse": True}, about, 16 / 9)
+    assert np.allclose(back[0]["position"], keys[-1]["position"]) and np.allclose(back[-1]["position"], keys[0]["position"])
+
+
+def test_the_collision_mesh_of_a_place_leaves_the_background_out(tmp_path):
+    near, far = room()[2], np.random.default_rng(0).normal(size=(500, 3)) * 5 + [0, 0, -300]
+    splatlib.write_ply(tmp_path / "a.ply", make_splat(np.concatenate([near, far])))
+    way = [{"position": [0, 1.5, z]} for z in (2, 0, -2)]
+    cell = export.ground(tmp_path / "a.ply", {"path": way}, tmp_path / "b.ply")
+    kept = splatlib.read_ply(tmp_path / "b.ply").points()
+    assert 0.05 <= cell < 0.1 and 3000 < len(kept) <= len(near) and kept[:, 2].min() > -10
+
+
+def test_one_photo_is_levelled_by_its_floor():
+    rng = np.random.default_rng(6)
+    level = rng.uniform([-3, 0, -8], [3, 0, -1], (3000, 3))  # a floor, with things on it, in world axes
+    things = rng.uniform([-3, 0, -8], [3, 2, -4], (2000, 3))
+    view = looking([0, 1.6, 0], [0, 0.6, -2.5])  # held at 1.6 m, looking down
+    seen = np.concatenate([level, things]) @ view[:3, :3].T + view[:3, 3]
+    matrix = one.upright(seen, np.ones(len(seen)))
+    done = seen @ matrix[:3, :3].T + matrix[:3, 3]
+    assert np.abs(done[:3000, 1]).max() < 0.12 and abs(matrix[1, 3] - 1.6) < 0.05
+    assert np.allclose(done[:, [0, 2]], np.concatenate([level, things])[:, [0, 2]], atol=0.15)
+    way = one.path(seen, 1000, (1600, 1000), matrix)
+    assert way[0] == way[-1] and np.allclose(way[0]["position"], [0, matrix[1, 3], 0], atol=1e-3)
+    reach = max(np.linalg.norm(np.subtract(k["position"], way[0]["position"])) for k in way)
+    assert 0.1 < reach < 0.4 * np.percentile(seen[:, 2], 10)
+
+
+def test_without_a_floor_one_photo_stays_as_it_was_held():
+    sky = np.random.default_rng(1).normal([0, -20, 50], 5, (2000, 3))
+    matrix = one.upright(sky, np.ones(2000))
+    assert np.allclose(matrix[:3, :3], np.diag([1, -1, -1])) and 0.3 <= matrix[1, 3] <= 3
+
+
+def test_the_made_up_way_begins_at_the_photo_and_goes_round():
+    level = around.turned(0, -20)
+    track = around.way("all around", level)
+    assert len(track) == around.VIEWS and np.allclose(track[0][0], level) and not track[0][1].any()
+    ahead = np.array([-turn[:, 2] for turn, _ in track])
+    yaw = np.unwrap(np.arctan2(ahead[:, 0], -ahead[:, 2]))
+    assert (np.diff(yaw) > 0).all() and abs(np.degrees(yaw[-1]) - 345) < 1
+    assert abs(ahead[12, 1]) < 0.1 and abs(ahead[0, 1] + np.sin(np.radians(20))) < 1e-6
+    assert all(abs(turn[1, 0]) < 1e-9 for turn, _ in track)  # never held aslant
+    walk = around.way("walk ahead", level)
+    assert walk[-1][1][2] == -1 and np.allclose(around.path(walk, 3, 1.5, 50)[-1]["position"], [walk[-1][1][0] * 3, 1.5, -3], atol=1e-3)
+    assert len(around.path(track, 3, 1.5, 50)) == around.VIEWS + 1
+    q = around.quaternion(level)  # w first
+    assert np.allclose(q, [np.cos(np.radians(10)), -np.sin(np.radians(10)), 0, 0])
+
+
+def test_the_lens_comes_from_the_photo_when_it_is_known():
+    picture = Image.new("RGB", (1536, 1024))
+    assert abs(one.lens_of(picture, {0xA405: 36}) / one.lens_of(picture, {}) - 36 / one.LENS) < 1e-6
+    assert abs(one.lens_of(picture, {0xA405: 36}) - 1536) < 1

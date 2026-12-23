@@ -84,6 +84,10 @@ def camera_track(p: dict, about: dict, aspect: float) -> list[dict]:
         if p["reverse"]:
             rows = rows[::-1]
         return [{"position": list(r[:3]), "target": list(r[3:6]), "fov": float(np.clip(r[6], 1, 150))} for r in through(rows, t)]
+    if p["move"] == "walk":
+        rows = np.array([[*k["position"], *k["target"], k["fov"]] for k in about["path"]], dtype=np.float64)
+        rows = rows[::-1] if p["reverse"] else rows
+        return [{"position": list(r[:3]), "target": list(r[3:6]), "fov": float(np.clip(r[6], 1, 150))} for r in through(rows, t)]
     fov, height, middle = float(p["fov"]), float(p["height"]), about["middle"]
     way = -1.0 if p["reverse"] else 1.0
     yaw, pitch, near = np.zeros(count), np.full(count, height), np.ones(count)
@@ -193,6 +197,10 @@ def main() -> None:
         if p["version"] == "re-made" and not remade:
             absent = "There are no re-made frames, so your own splat was filmed. Switch them on in the motion step and run it again to have them."
             warning = f"{warning} {absent}" if warning else absent
+    if p["move"] == "walk" and len(about.get("path") or []) < 2:
+        p = {**p, "move": "turntable"}
+        absent = "Only a place has a way to walk through, so this is a turntable."
+        warning = f"{warning} {absent}" if warning else absent
     track = camera_track(p, about, width / height)
     folder = stage.out_dir / "_frames"
     shutil.rmtree(folder, ignore_errors=True)
@@ -203,7 +211,7 @@ def main() -> None:
     stage.progress("film", 0.02, "Filming")
     # As in the viewer, where moves by hand are planned: what shows there has to show here.
     reach = max(max(about["size"]), 1e-6)
-    near = number(max(reach / 500, 1e-6))
+    near = number(max(reach / 500, 1e-6) if not about.get("path") else 0.05)  # inside a place, things are close by
     args = ["--camera-track", str(stage.out_dir / "track.json"), "--resolution", f"{width}x{height}", "--camera-near", near,
             "--background", ",".join(number(v) for v in (*back, 1.0)) if back else "0,0,0,0", *(["--shutter", "0.5"] if p["blur"] else [])]
     if moving:

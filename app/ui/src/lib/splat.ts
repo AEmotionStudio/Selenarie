@@ -7,6 +7,8 @@ export interface About {
   size: [number, number, number];
   middle: [number, number, number];
   camera: { yaw: number; pitch: number } | null;
+  /** Only a place has one: camera positions along the way its pictures were taken, in metres. */
+  path?: CameraKey[];
   /** From the unfinished splat to the finished one, column by column. */
   matrix: number[];
 }
