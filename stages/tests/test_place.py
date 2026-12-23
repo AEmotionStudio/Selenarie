@@ -10,6 +10,7 @@ import splatlib
 sys.path.insert(0, str(STAGES / "place"))
 import around  # noqa: E402
 import cameras  # noqa: E402
+import few  # noqa: E402
 import one  # noqa: E402
 import photos  # noqa: E402
 
@@ -214,3 +215,58 @@ def test_the_lens_comes_from_the_photo_when_it_is_known():
     picture = Image.new("RGB", (1536, 1024))
     assert abs(one.lens_of(picture, {0xA405: 36}) / one.lens_of(picture, {}) - 36 / one.LENS) < 1e-6
     assert abs(one.lens_of(picture, {0xA405: 36}) - 1536) < 1
+
+
+def test_colours_that_change_with_the_angle_turn_with_the_place():
+    rng = np.random.default_rng(4)
+    tilts, turn = rng.normal(size=(5, 3, 3)), np.linalg.qr(rng.normal(size=(3, 3)))[0]
+    turn *= np.sign(np.linalg.det(turn))
+
+    def seen(tilts, way):  # as every splat viewer reckons it
+        return few.TILT * (-way[1] * tilts[:, 0] + way[2] * tilts[:, 1] - way[0] * tilts[:, 2])
+
+    way = np.array([0.6, -0.48, 0.64])
+    assert np.allclose(seen(few.turned(tilts, turn), turn @ way), seen(tilts, way))
+    made = {"means": rng.normal(size=(5, 3)), "sh0": np.zeros((5, 1, 3)), "shN": tilts, "opacities": np.ones(5), "scales": np.zeros((5, 3)), "quats": np.tile([1.0, 0, 0, 0], (5, 1))}
+    matrix = np.eye(4)
+    matrix[:3, :3], matrix[:3, 3] = 2 * turn, [1, 2, 3]
+    splat = place.as_splat(made, matrix)
+    assert np.allclose(splat.points(), 2 * made["means"] @ turn.T + [1, 2, 3], atol=1e-5)
+    # In the file red comes first with all three, then green, then blue; and its y and x point the other way.
+    rest = np.stack([splat.column(f"f_rest_{i}") for i in range(9)], axis=1).reshape(5, 3, 3).transpose(0, 2, 1)
+    assert np.allclose(seen(rest, np.diag([-1, -1, 1]) @ turn @ way), seen(tilts, way), atol=1e-5)
+
+
+def test_more_photos_than_fit_are_thinned_evenly():
+    files = [f"{i:03}" for i in range(100)]
+    assert few.chosen(files[:7]) == files[:7] and few.chosen(files[:few.MOST]) == files[:few.MOST]
+    some = few.chosen(files)
+    assert len(some) == few.MOST and some[0] == "000" and some[-1] == "099"
+    assert few.needs(few.MOST) < 9500
+
+
+def test_a_place_made_at_once(tmp_path, monkeypatch):
+    monkeypatch.setenv("STUDIO_MIN_FREE_GPU_MIB", "0")
+    (tmp_path / "input/photos").mkdir(parents=True)
+    (tmp_path / "place").mkdir()
+    for i in range(3):
+        Image.new("RGB", (80, 60), (50 * i, 90, 90)).save(tmp_path / f"input/photos/{i:03}.jpg")
+    _, views, points = room()
+    n = len(points)
+    asked = {}
+
+    def make(pictures, tell):
+        asked["sizes"] = [p.size for p in pictures]
+        made = {"means": points, "sh0": np.zeros((n, 1, 3)), "shN": np.ones((n, 3, 3)), "opacities": np.full(n, 2.0), "scales": np.full((n, 3), -3.0), "quats": np.tile([1.0, 0, 0, 0], (n, 1))}
+        return made, views[[0, 5, 10]], np.broadcast_to([[80.0, 0, 40], [0, 80, 30], [0, 0, 1]], (3, 3, 3)), {"gpu_mib": 5}
+
+    monkeypatch.setattr(few, "make", make)
+    (tmp_path / "place/params.json").write_text(json.dumps({"photos": "input/photos", "method": "at once"}))
+    monkeypatch.setattr("sys.argv", ["run.py", "--job", str(tmp_path)])
+    place.main()
+    result = json.loads((tmp_path / "place/result.json").read_text())
+    assert asked["sizes"] == [(80, 60)] * 3
+    assert result["metrics"]["model"] == "zipsplat" and result["metrics"]["placed"] == 3 and result["metrics"]["warning"] is None
+    splat = splatlib.read_ply(tmp_path / "place/raw.ply")
+    assert "f_rest_8" in splat.names and abs(np.percentile(splat.points()[:, 1], 2)) < 0.1
+    assert not (tmp_path / "place/_work").exists()

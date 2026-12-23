@@ -344,8 +344,8 @@ pub const MOST_VIEWS: usize = 7;
 const VIEWS: &str = "input/views";
 /// How many photos of a place a job takes, and where they are kept.
 pub const MOST_PHOTOS: usize = 200;
-/// Cameras can be found from this many photos on. A single photo takes another way.
-pub const FEWEST_PHOTOS: usize = 8;
+/// Splats can be fitted from this many photos on. Fewer are looked at all at once, and a single one takes a way of its own.
+const FEWEST_PHOTOS: usize = 8;
 const PHOTOS: &str = "input/photos";
 /// What makes a splat from several photos, unless the job says otherwise. For people that is lhmpp, which has to be asked for.
 const FOR_VIEWS: (&str, &str, &str) = ("splat", "model", "reconviagen");
@@ -369,7 +369,6 @@ pub fn check_start(uploads: &[Upload], prompt: bool) -> Result<(), String> {
             _ if prompt => Err("A place cannot be made from a description.".into()),
             (0, 1) => Ok(()),
             (n, all) if n < all => Err("A place is made from photos or from one video, and from nothing else.".into()),
-            (n, _) if n > 1 && n < FEWEST_PHOTOS => Err(format!("A place is made from one photo, or from at least {FEWEST_PHOTOS}.")),
             (n, _) if n > MOST_PHOTOS => Err(format!("At most {MOST_PHOTOS} photos of a place can be used.")),
             _ => Ok(()),
         };
@@ -702,6 +701,9 @@ impl Hub {
         let one = uploads.len() == 1 && matches!(start, Some((Upload::Photo(_), _)));
         if kind == "place" {
             set("place", "from", if one { "one" } else { "many" }.into());
+            if (2..FEWEST_PHOTOS).contains(&uploads.iter().filter(|(upload, _)| matches!(upload, Upload::Photo(_))).count()) {
+                set("place", "method", "at once".into());
+            }
         }
         if !chosen && uploads.iter().any(|(upload, _)| matches!(upload, Upload::View(_))) {
             set(stage, key, Value::String(model.into()));
@@ -2323,7 +2325,7 @@ mod tests {
         use Upload::*;
         let photos = |n: u16| check_start(&(1..=n).map(Photo).collect::<Vec<_>>(), false);
         assert!(photos(1).is_ok() && photos(8).is_ok() && photos(200).is_ok() && check_start(&[Walk], false).is_ok());
-        assert!(photos(2).is_err() && photos(7).is_err() && photos(201).is_err());
+        assert!(photos(2).is_ok() && photos(7).is_ok() && photos(201).is_err());
         for bad in [&[Photo(1), Walk][..], &[Photo(1), Image], &[Walk, Video], &[Walk, Splat]] {
             assert!(check_start(bad, false).is_err(), "{bad:?}");
         }

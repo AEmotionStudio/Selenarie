@@ -1,7 +1,7 @@
 """Place stage: many photos of a room or a garden, or a video of walking through it -> a Gaussian splat of it.
 
 COLMAP finds where each picture was taken from, on the processor. gsplat then fits splats to the pictures.
-From a single photo SHARP makes the splats at once, good for a small camera move. A short video in which something moves
+From a few photos ZipSplat makes them at once (few.py). From a single photo SHARP makes the splats at once, good for a small camera move. A short video in which something moves
 becomes a scene that moves (clip.py).
 """
 
@@ -31,13 +31,18 @@ MISSING = {False: "If a part of the place is missing, add photos that lead over 
 
 def as_splat(made: dict[str, np.ndarray], matrix: np.ndarray) -> Splat:
     """The fitted splats as a splat file, with ``matrix`` applied, which leads to world axes."""
-    rows = np.column_stack([made["means"], np.zeros_like(made["means"]), made["sh0"][:, 0], made["opacities"], made["scales"],
-                            made["quats"] / np.linalg.norm(made["quats"], axis=1, keepdims=True)]).astype(np.float32)
-    rows = rows[np.isfinite(rows).all(axis=1) & (rows[:, 9] > np.log(FAINT / (1 - FAINT)))]
     scale = float(np.linalg.norm(matrix[0, :3]))
     # The library takes the numbers of a file, whose y points down; these have no such habit.
-    flip = np.diag([-1.0, -1.0, 1.0])
-    return headlib.moved(Splat(list(NAMES), rows), scale, matrix[:3, :3] / scale @ flip, matrix[:3, 3])
+    flip, names, tilts = np.diag([-1.0, -1.0, 1.0]), list(NAMES), []
+    if "shN" in made:  # colours that change with the angle, which the library does not turn
+        import few
+
+        tilts = [few.turned(made["shN"], flip @ matrix[:3, :3] / scale).transpose(0, 2, 1).reshape(-1, 9)]
+        names += [f"f_rest_{i}" for i in range(9)]
+    rows = np.column_stack([made["means"], np.zeros_like(made["means"]), made["sh0"][:, 0], made["opacities"], made["scales"],
+                            made["quats"] / np.linalg.norm(made["quats"], axis=1, keepdims=True), *tilts]).astype(np.float32)
+    rows = rows[np.isfinite(rows).all(axis=1) & (rows[:, 9] > np.log(FAINT / (1 - FAINT)))]
+    return headlib.moved(Splat(names, rows), scale, matrix[:3, :3] / scale @ flip, matrix[:3, 3])
 
 
 def finish(stage: Stage, splat: Splat, way: list[dict], first, metrics: dict, more: dict | None = None) -> None:
@@ -77,6 +82,28 @@ def from_one(stage: Stage) -> None:
     whole[:3, :3], whole[1, 3] = size * camera, matrix[1, 3]
     way = around.path(track, size, float(matrix[1, 3]), facts.pop("fov"))
     finish(stage, as_splat(new, whole), way, around.cut(picture, lens)[0], {"model": "flashworld", "photos": 1, **facts, "warning": None})
+
+
+def from_few(stage: Stage, pictures: Path, given: int, warnings: list[str]) -> None:
+    """Up to 48 photos at once."""
+    import cameras
+    import few
+    from PIL import Image
+
+    files = few.chosen(sorted(pictures.rglob("*.jpg"), key=lambda p: p.name))
+    if len(files) < given:
+        warnings.append(f"{len(files)} of {given} photos were used: more do not fit on the graphics card together.")
+    stage.require_free_gpu("look", needed_mib=few.needs(len(files)))
+    seen = []
+    for file in files:
+        with Image.open(file) as opened:
+            seen.append(opened.convert("RGB"))
+    made, views, lenses, facts = few.make(seen, stage.progress)
+    stage.progress("place", 0.92, "Setting it upright")
+    points = made["means"][made["opacities"] > np.log(few.SOLID / (1 - few.SOLID))].astype(np.float64)
+    matrix = cameras.upright(views, points)
+    way = cameras.path(views, lenses, [p.height for p in seen], points, matrix)
+    finish(stage, as_splat(made, matrix), way, seen[0], {"model": "zipsplat", "photos": given, "placed": len(files), **facts, "warning": " ".join(warnings) or None})
 
 
 def from_clip(stage: Stage) -> None:
@@ -139,21 +166,32 @@ def main() -> None:
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir()
     pictures, warnings = work / "pictures", []
-    stage.require_free_gpu("read", needed_mib=NEEDS)
+    at_once = p["method"] == "at once"
+    if not at_once:
+        stage.require_free_gpu("read", needed_mib=NEEDS)
     stage.progress("read", 0.01, "Reading the pictures")
     if p["walk"]:
-        given, late = photos.from_video(stage.job_path(p["walk"]), work / "frames", pictures, int(p["frames"]))
+        import few
+
+        given, late = photos.from_video(stage.job_path(p["walk"]), work / "frames", pictures, few.MOST if at_once else int(p["frames"]))
         shutil.rmtree(work / "frames")
         warnings += [late] if late else []
     else:
         given = photos.prepare(stage.job_path(p["photos"]), pictures)
+    if at_once:
+        if given < 2:
+            raise SystemExit("place: a place made at once needs at least two photos")
+        from_few(stage, pictures, given, warnings)
+        shutil.rmtree(work)
+        return
     if given < cameras.FEWEST:
-        raise SystemExit(f"place: {given} pictures are too few for a place; take at least 20, better 50 to 150, that overlap")
+        raise SystemExit(f"place: {given} pictures are too few to be fitted. Choose \"at once\" as the way to make it, or take at least 20, better 50 to 150, that overlap")
     found = cameras.find(pictures, work, bool(p["walk"]), stage.progress)
     left_out = given - len(found.files)
     stage.log(f"{len(found.files)} of {given} pictures placed, {len(found.points)} points")
     if left_out > 0.1 * given:
-        warnings.append(f"{left_out} of {given} pictures could not be fitted to the others and were left out. {MISSING[bool(p['walk'])]}")
+        other = " Made at once, it can use all of them." if given <= 48 else ""
+        warnings.append(f"{left_out} of {given} pictures could not be fitted to the others and were left out. {MISSING[bool(p['walk'])]}{other}")
 
     import fit
     from PIL import Image

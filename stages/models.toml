@@ -354,6 +354,21 @@ files = ["stages/place/vendor/ml-sharp/src/sharp/models/predictor.py", "models/p
 run = ["scripts/setup-sharp.sh"]
 
 [[model]]
+id = "zipsplat"
+title = "ZipSplat"
+use = "Makes a place from only a few photos, or where the usual way finds no hold, in under a minute"
+step = "Place"
+size_gb = 3.3
+licence = "CC BY-NC 4.0"
+url = "https://huggingface.co/veichta/zipsplat"
+terms = "noncommercial"
+instead = "50 photos or more, or a video of the place, with COLMAP and gsplat."
+note = "The download is 6 GB and becomes 3.3 GB when it is converted."
+needs = ["places"]
+files = ["stages/place/vendor/ZipSplat/zipsplat/predictor.py", "models/place/zipsplat.safetensors"]
+run = ["scripts/setup-zipsplat.sh"]
+
+[[model]]
 id = "flashworld"
 title = "FlashWorld"
 use = "Makes up everything around a single photo, so that you can turn or walk in it"

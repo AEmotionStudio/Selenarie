@@ -56,7 +56,8 @@ def find(pictures: Path, work: Path, in_order: bool, tell) -> Found:
     best = max(models.values(), key=lambda m: m.num_reg_images(), default=None)
     if best is None or best.num_reg_images() < FEWEST:
         raise SystemExit("place: the pictures could not be fitted together. Take more of them, each showing at least half of what the one before shows, "
-                         "while moving sideways and not only turning on the spot. Bare walls, mirrors and blur make it harder.")
+                         "while moving sideways and not only turning on the spot. Bare walls, mirrors and blur make it harder. Or have the place made at once, "
+                         "which works from few photos too.")
     best.write(work / "sparse")
     pycolmap.undistort_images(work / "even", work / "sparse", pictures)
     return read(work / "even")

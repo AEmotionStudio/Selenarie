@@ -24,7 +24,8 @@
     type Job,
     type Manifest,
     type ModelList,
-    FEWEST_OF_PLACE,
+    FEWEST_TO_FIT,
+    MOST_AT_ONCE,
     HEADS,
     isScene,
     MOST_OF_PLACE,
@@ -86,6 +87,8 @@
   let place = $state(false);
   const ONE_PHOTO = [["as it is", "As it is"], ["all around", "All around"], ["walk ahead", "Walk ahead"]] as const;
   const onePhoto = $derived((params.place?.one_photo as string | undefined) ?? "as it is");
+  const few = $derived(source === "photos" && photos.length > 1 && photos.length < FEWEST_TO_FIT);
+  const atOnce = $derived(few || params.place?.method === "at once");
   const canPlace = $derived(stages.some((m) => m.name === "place"));
   const asPlace = $derived(canPlace && place && (source === "photos" || source === "video"));
   // From a video either the place as it is, or a few seconds of what happens there.
@@ -129,7 +132,7 @@
     const { turnaround, place: { moving, ...place } = {}, ...rest } = params;
     return { ...rest, ...(params.place ? { place: asScene ? { ...place, moving } : place } : {}), ...(mayDraw && turnaround ? { turnaround } : {}) };
   });
-  const given = $derived<Params>(asPlace ? { place: source === "video" ? { walk: "input/walk.mp4" } : { photos: "input/photos", from: photos.length === 1 ? "one" : "many" } } : source === "video" ? (asHead ? HEAD_FROM_VIDEO : asPerson ? PERSON_FROM_VIDEO : FROM_VIDEO) : asSides ? { splat: { model: SIDES } } : {});
+  const given = $derived<Params>(asPlace ? { place: source === "video" ? { walk: "input/walk.mp4" } : { photos: "input/photos", from: photos.length === 1 ? "one" : "many", ...(few ? { method: "at once" } : photos.length > MOST_AT_ONCE ? { method: "fitted" } : {}) } } : source === "video" ? (asHead ? HEAD_FROM_VIDEO : asPerson ? PERSON_FROM_VIDEO : FROM_VIDEO) : asSides ? { splat: { model: SIDES } } : {});
   const kind = $derived(source === "splat" ? "import" : asPlace ? "place" : "object");
   const serving = $derived(stages.filter((m) => !m.kinds?.length || m.kinds.includes(kind)));
   // The check box names the first place the job will stop: the drawn picture only for a description.
@@ -148,7 +151,7 @@
     ).map((m) => (asSides && m.name === "splat" ? { ...m, settings: m.settings.filter((s) => s.key !== "model") } : m)
     ).flatMap((m) => ((m.switch || m.with) && !runs(m, laidOver(asked, given)) ? [] : [fitting(m, laidOver(asked, given))])),
   );
-  const ready = $derived(source === "text" ? prompt.trim().length > 0 : source === "splat" ? !!splatFile : source === "video" ? !!videoFile : (asPlace ? photos.length === 1 || photos.length >= FEWEST_OF_PLACE : photos.length > 0) && !tooMany);
+  const ready = $derived(source === "text" ? prompt.trim().length > 0 : source === "splat" ? !!splatFile : source === "video" ? !!videoFile : photos.length > 0 && !tooMany);
 
   const isImage = (file: File) => /^image\/(png|jpeg|webp)$/.test(file.type);
   const selected = $derived(jobs.find((j) => j.id === selectedId) ?? null);
@@ -667,18 +670,27 @@
         }}
       />
       <strong>Drop photos here</strong>
-      <span>or click to choose. {asPlace ? `One photo, or ${FEWEST_OF_PLACE} to ${MOST_OF_PLACE} of the same place; 50 to 150 are best.` : asPerson || asHead ? `Up to ${MOST_PHOTOS} photos of the same person.` : canSides ? "One photo is enough; several can show one object from all sides." : "Each photo becomes one splat."}</span>
+      <span>or click to choose. {asPlace ? `One photo, or up to ${MOST_OF_PLACE} of the same place; 50 to 150 are best.` : asPerson || asHead ? `Up to ${MOST_PHOTOS} photos of the same person.` : canSides ? "One photo is enough; several can show one object from all sides." : "Each photo becomes one splat."}</span>
     </label>
     {#if asPlace}
       {#if photos.length === 1}
-        <div class="source" role="group" aria-label="From one photo">
+        <div class="group source" role="group" aria-label="From one photo">
           {#each ONE_PHOTO as [value, label] (value)}
             <button type="button" class:on={onePhoto === value} aria-pressed={onePhoto === value} onclick={() => (params = { ...params, place: { ...params.place, one_photo: value } })}>{label}</button>
           {/each}
         </div>
         <p class="tip">{onePhoto === "as it is" ? "You get what the photo shows, with its depth: good for a small camera move, with holes when you go further." : onePhoto === "all around" ? "Everything beside and behind the photo is made up to fit it, so that you can turn all the way round. Another seed makes up another place." : "The way ahead is made up as you walk into the photo. Another seed makes up another place."} To have a place as it really is, add more photos.</p>
       {:else}<p class="tip">Move through the place and take a photo every step or two, so that each shows at least half of what the one before shows. Move sideways; do not only turn where you stand. Keep the zoom and the light as they are, and let nothing move. Bare walls and mirrors are hard.</p>{/if}
-      {#if photos.length > 1 && photos.length < FEWEST_OF_PLACE}<p class="tip">{photos.length} so far; at least {FEWEST_OF_PLACE} are needed.</p>{/if}
+      {#if photos.length > 1 && photos.length < FEWEST_TO_FIT}
+        <p class="tip">{photos.length} photos are looked at all at once (ZipSplat), which is quick. What none of them shows stays blurred. From {FEWEST_TO_FIT} on you can also have the splats fitted.</p>
+      {:else if photos.length >= FEWEST_TO_FIT && photos.length <= MOST_AT_ONCE}
+        <div class="group source" role="group" aria-label="How the place is made">
+          {#each [["fitted", "Fitted"], ["at once", "At once"]] as const as [value, label] (value)}
+            <button type="button" class:on={atOnce === (value === "at once")} aria-pressed={atOnce === (value === "at once")} onclick={() => (params = { ...params, place: { ...params.place, method: value } })}>{label}</button>
+          {/each}
+        </div>
+        <p class="tip">{atOnce ? "All photos are looked at together (ZipSplat), which is quick. A little softer, but it copes with few photos and bare walls." : "The sharpest when the photos overlap well. Indoors, with so few photos, many may be left out; At once uses all of them."}</p>
+      {/if}
     {:else if asHead}
       <p class="tip">A head that can talk: when it is made, choose Make it move and give it words, a voice or a video of a face. One photo from the front is enough; a few more from both sides give a better likeness. The eyes, nose and mouth have to be in sight in every photo. Everything below the shoulders is left out.</p>
     {:else if asPerson}

@@ -87,6 +87,16 @@ all around: everything around you as well, made up to fit the photo. You can tur
 walk ahead: made up along a way forwards into the photo."""
 
 [[settings]]
+key = "method"
+type = "string"
+default = "fitted"
+choices = ["fitted", "at once"]
+label = "How it is made"
+help = """
+fitted: the splats are fitted to the pictures one by one. The sharpest from 50 pictures or more that overlap well.
+at once: ZipSplat looks at up to 48 pictures together. It takes under a minute, needs only a few photos, and copes with bare walls. A little softer. For one room or garden, not for a long walk. For non-commercial use."""
+
+[[settings]]
 key = "quality"
 type = "string"
 default = "standard"
@@ -151,6 +161,10 @@ model = "places"
 [[requires]]
 model = "sharp"
 when = "from=one"
+
+[[requires]]
+model = "zipsplat"
+when = "from=many + method=at once"
 
 [[requires]]
 model = "flashworld"

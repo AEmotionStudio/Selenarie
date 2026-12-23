@@ -196,8 +196,9 @@ export const SIDES = "reconviagen";
 /** For one real thing in a photo; it has none of the settings of Idol. */
 export const THINGS = "sam3d";
 export const MOST_PHOTOS = 8;
-/** How many photos make a place, at the least and at the most. */
-export const FEWEST_OF_PLACE = 8;
+/** From how many photos on splats can be fitted to them, how many are looked at together when a place is made at once, and the most there can be. */
+export const FEWEST_TO_FIT = 8;
+export const MOST_AT_ONCE = 48;
 export const MOST_OF_PLACE = 200;
 
 /** A stage for the form: what the page sets in its own way, or what does nothing in such a job, is not shown. */
@@ -210,7 +211,8 @@ export function fitting(m: Manifest, settings: Params): Manifest {
     out = model === PEOPLE ? [...own, "seed"] : model === HEADS ? [...own, "stance", "seed"] : model === SIDES ? [...own, "stance"] : model === THINGS ? [...own.slice(0, -1), "stance"] : ["stance", "photo_colours"];
   }
   const scene = isScene(settings);
-  if (m.name === "place") out = scene ? ["from", "moving", "one_photo", "frames", "check"] : ["from", "moving", "clip_start", "clip_seconds", "clip_fps", ...(settings.place?.from === "one" ? ["quality", "most_splats", "frames", "check", ...((settings.place.one_photo ?? "as it is") === "as it is" ? ["seed"] : [])] : ["one_photo", ...(settings.place?.walk ? [] : ["frames"])])];
+  if (m.name === "place" && !scene && settings.place?.from !== "one" && settings.place?.method === "at once") out = m.settings.map((s) => s.key).filter((key) => key !== "method" || !settings.place?.walk);
+  else if (m.name === "place") out = scene ? ["from", "moving", "one_photo", "frames", "check", "method"] : ["from", "moving", "clip_start", "clip_seconds", "clip_fps", ...(settings.place?.from === "one" ? ["method", "quality", "most_splats", "frames", "check", ...((settings.place.one_photo ?? "as it is") === "as it is" ? ["seed"] : [])] : ["one_photo", ...(settings.place?.walk ? [] : ["frames", "method"])])];
   if (m.name === "finish" && (settings.place?.photos || settings.place?.walk)) out = ["clean"]; // nothing is cut out of a place
   const bones = settings.drive?.follow === "skeleton";
   const talks = settings.drive?.follow === "face";
