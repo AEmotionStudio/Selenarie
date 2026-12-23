@@ -33,6 +33,40 @@ kind = "file"
 bulky = true
 description = "One new splat for every frame, as numbered SPZ files"
 
+[[inputs]]
+key = "moves"
+from = "drive"
+output = "moves"
+
+[[inputs]]
+key = "skeleton"
+from = "splat"
+output = "skeleton"
+
+[[inputs]]
+key = "face"
+from = "splat"
+output = "face"
+
+[[settings]]
+key = "follow"
+type = "string"
+default = "film"
+choices = ["film", "skeleton", "face"]
+label = "It follows"
+help = "The same as under How it moves; set along with it."
+
+[[settings]]
+key = "place"
+type = "string"
+default = "on the spot"
+choices = ["on the spot", "travels"]
+label = "Walking"
+help = """
+Only for a skeleton.
+on the spot: it walks as on a treadmill, which suits films, loops and games.
+travels: it really goes where the steps take it."""
+
 [[settings]]
 key = "remade"
 type = "bool"
@@ -65,3 +99,4 @@ setup = "scripts/setup-tools.sh"
 
 [[requires]]
 model = "actionmesh"
+when = "follow=film"

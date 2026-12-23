@@ -87,7 +87,7 @@ def test_the_page_holds_the_splat_and_its_movement(tmp_path, monkeypatch):
     assert set(result["outputs"]) == {"spz", "moving_page"} and result["metrics"]["warning"] is None
     text = (tmp_path / "export/moving.html").read_text()
     page = Parts(text)
-    assert page.tags.count("script") == 3 and "{{" not in text.replace("{{SPLAT}} &amp;", "")
+    assert page.tags.count("script") == 4 and "{{" not in text.replace("{{SPLAT}} &amp;", "")
     assert page.held["title"] == '</title><script>bad()</script> {{SPLAT}} & "me"'
     assert page.held["module"] == r'const a = "\x3C/script>\x3C!--\x3Cscript>";'
     assert gzip.decompress(base64.b64decode(page.held["motion"])) == (tmp_path / "motion/tracked.motion").read_bytes()
@@ -126,7 +126,7 @@ def test_a_numbered_ply_for_every_frame(tmp_path, monkeypatch):
         assert bundle.namelist() == ["about.txt"] + [f"splat/frame_{i:04d}.ply" for i in range(1, 12)]
         about = bundle.read("about.txt").decode()
         bundle.extractall(tmp_path / "out")
-    assert "Frames: 11" in about and "Frames per second: 12 " in about and "y points down" in about and export_moving.MADE in about
+    assert "Frames: 11" in about and "Frames per second: 12 " in about and "y points down" in about and export_moving.made_with("film") in about
     for t in (0, 10):
         made, meant = splatlib.read_ply(tmp_path / f"out/splat/frame_{t + 1:04d}.ply"), at_frame(splat, rig, t)
         assert len(made) == 300 and "nx" not in made.names

@@ -51,7 +51,7 @@ enum Cmd {
         /// PNG, JPEG or WebP photo.
         #[arg(conflicts_with_all = ["prompt", "splat"])]
         image: Option<PathBuf>,
-        /// Up to seven more photos of the same object, taken from other sides. For a person add --set splat.model=lhmpp.
+        /// Up to seven more photos of the same object, taken from other sides. For a person add --set splat.model=lhmpp, for a head that can talk splat.model=uika.
         #[arg(num_args = 0..=jobs::MOST_VIEWS, requires = "image")]
         more: Vec<PathBuf>,
         /// Describe the object instead of giving a photo; a picture is drawn from it first.
@@ -89,16 +89,19 @@ enum Cmd {
         set: Vec<String>,
     },
     /// Make the splat of a finished job move. The splat itself stays as it is.
-    #[command(group(clap::ArgGroup::new("how").required(true).args(["words", "video"])))]
+    #[command(group(clap::ArgGroup::new("how").required(true).args(["words", "video", "voice"])))]
     Animate {
         /// Job id (folder name under jobs/).
         job: String,
-        /// What it should do, for example "walks slowly forward".
+        /// What it should do, for example "walks slowly forward". For a talking head: what it says.
         #[arg(long)]
         words: Option<String>,
         /// Move it as in this video, which has to start in the pose of the splat.
         #[arg(long)]
         video: Option<PathBuf>,
+        /// Only for a talking head: say what is said in this recording (WAV, MP3, M4A, OGG or FLAC).
+        #[arg(long)]
+        voice: Option<PathBuf>,
         #[arg(long = "set", value_name = "STAGE.KEY=VALUE")]
         set: Vec<String>,
     },
@@ -467,25 +470,28 @@ async fn run(cli: Cli) -> Result<ExitCode, String> {
             term::print(&format!("{} {} {}", term::accent("Job"), term::bold(&name), term::dim(&format!("({id})"))));
             follow(&hub, &id, || hub.enqueue(&id, None, false)).await
         }
-        Cmd::Animate { job, words, video, set } => {
+        Cmd::Animate { job, words, video, voice, set } => {
             let current = hub.get(&job).ok_or_else(|| format!("no job {job:?}"))?;
             if !hub.takes_videos() {
                 return Err("the stage that makes splats move is missing".into());
             }
             let mut drive = Map::new();
-            match (words, video) {
+            match (words, video.map(|f| (Upload::Video, f)).or(voice.map(|f| (Upload::Voice, f)))) {
                 (Some(text), _) => {
                     drive.insert("source".into(), "words".into());
                     drive.insert("words".into(), jobs::clean_prompt(&text)?.into());
                 }
-                (None, Some(file)) => {
-                    let (name, part) = hub.new_part(&job)?;
-                    let kept = hub.import_file(&part, Upload::Video, &file).and_then(|rel| hub.keep_video(&job, &name, &part.join(rel)));
+                (None, Some((kind, file))) => {
+                    let (name, part) = hub.new_part(&job, kind)?;
+                    let kept = hub.import_file(&part, kind, &file).and_then(|rel| hub.keep_added(&job, &name, &part.join(rel)));
                     let _ = std::fs::remove_dir_all(&part);
-                    drive.insert("source".into(), "video".into());
-                    drive.insert("video".into(), kept?.into());
+                    drive.insert("source".into(), kind.role().into());
+                    drive.insert(kind.role().into(), kept?.into());
                 }
                 (None, None) => {}
+            }
+            if let Some(own) = current.stages.get("splat").and_then(|s| jobs::follows(&s.outputs)) && current.params.get("drive").is_none_or(|p| p.get("follow").is_none()) {
+                drive.insert("follow".into(), own.into());
             }
             let sets = overlay(&Map::from_iter([("drive".to_string(), Value::Object(drive))]), &parse_sets(&set, &hub.manifests)?);
             let changes = with_changes(&current.params, &sets);
@@ -547,7 +553,7 @@ mod tests {
         let ok = |args: &str| Cli::try_parse_from(args.split(' ')).is_ok();
         assert!(ok("studio run a.png") && ok("studio run --video a.mp4") && ok("studio run a.png --video a.mp4") && ok("studio run --splat a.ply --video a.mp4"));
         assert!(!ok("studio run") && !ok("studio run a.png --splat a.ply") && !ok("studio run --prompt a --video a.mp4") && !ok("studio run a.png --prompt a"));
-        assert!(ok("studio animate x --words waves") && !ok("studio animate x") && !ok("studio animate x --words a --video b.mp4"));
+        assert!(ok("studio animate x --words waves") && !ok("studio animate x") && !ok("studio animate x --words a --video b.mp4") && ok("studio animate x --voice a.wav"));
     }
 
     #[test]

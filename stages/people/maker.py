@@ -2,6 +2,8 @@
 
     .venv/bin/python maker.py <out.ply> <relaxed|apart> <picture.png> ...
 
+Beside the splat it writes <out>.skeleton.npz, for stages/motion: the joints the splat hangs on and how much each counts.
+
 Runs in an environment of its own, offline, and opens no pickle file (see safefiles.py). LHM++'s code prints a lot;
 the lines meant for the caller start with "@@" and are JSON.
 """
@@ -54,6 +56,39 @@ def load():
     return model, script, OmegaConf.load(CODE / "configs" / "train" / "LHMPP-pixelshuffle.yaml")
 
 
+def watched(model) -> dict:
+    """Notes what LHM++ knows of the skeleton whenever it poses a person: the joints of its T-pose, and every splat's weights."""
+    skinning, seen = model.renderer.smplx_model, {}
+    joints_of, points_of = skinning.get_transform_mat_joint, skinning.get_transform_mat_vertex
+
+    def of_joints(neutral, joints, pose):
+        if neutral is None:  # from the T-pose, and not the way back to it
+            seen["joints"] = joints[0]
+        return joints_of(neutral, joints, pose)
+
+    def of_points(moves, points, fixed):
+        weights = skinning.query_voxel_skinning_weights(points.view(1, -1, 3)).view(len(moves), -1, moves.shape[1])[0]
+        seen["weights"] = weights.where(~fixed[0][:, None], skinning.skinning_weight)
+        return points_of(moves, points, fixed)
+
+    skinning.get_transform_mat_joint, skinning.get_transform_mat_vertex = of_joints, of_points
+    return seen
+
+
+def write_skeleton(out: Path, model, seen: dict, pose: dict) -> None:
+    import numpy as np
+
+    weights = seen["weights"].float().cpu().numpy()
+    order = np.argsort(-weights, axis=1)[:, :4]  # as many as the viewer takes
+    best = np.clip(np.take_along_axis(weights, order, 1), 0, None)
+    best = np.round(best / best.sum(1, keepdims=True) * 255).astype(np.int64)
+    best[:, 0] += 255 - best.sum(1)
+    stance = np.zeros((len(seen["joints"]), 3), np.float32)
+    stance[1:22] = pose["body_pose"].reshape(-1, 21, 3)[0].cpu().numpy()
+    np.savez_compressed(out, joints=seen["joints"].float().cpu().numpy(), parents=model.renderer.smplx_model.smplx_layer.parents.cpu().numpy(),
+                        stance=stance, nodes=order.astype(np.uint8), shares=best.astype(np.uint8))
+
+
 def main() -> None:
     out, stance, *pictures = sys.argv[1:]
     out, pictures = Path(out).resolve(), [Path(p).resolve() for p in pictures]
@@ -71,7 +106,9 @@ def main() -> None:
     pose = moment["smplx_params"]["body_pose"]
     for joints, turn in ((HIPS, hip), (SHOULDERS, -shoulder)):
         pose[..., joints[0], 2], pose[..., joints[1], 2] = turn, -turn
+    skeleton = watched(model)
     script.run_tpose_export(model, seen, moment, "cuda", str(out), export_animation_pose=True)
+    write_skeleton(out.with_suffix(".skeleton.npz"), model, skeleton, moment["smplx_params"])
     tell(step="made", fraction=0.95, message="Placing the splat", gpu_mib=torch.cuda.max_memory_reserved() // 2**20)
 
 

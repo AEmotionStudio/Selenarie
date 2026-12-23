@@ -38,7 +38,7 @@
       const own = m.unavailable?.["enabled=true"];
       const picked = m.settings
         .filter((s) => s.choices)
-        .map((s) => blocked(m, s, all[m.name]?.[s.key] ?? s.default))
+        .map((s) => blocked(m, s, all[m.name]?.[s.key] ?? s.default, all[m.name]))
         .find(Boolean);
       const why = own ?? picked;
       return why ? [{ title: m.title, why }] : [];
@@ -86,7 +86,7 @@
               onchange={(e) => set(m.name, s, s.type === "string" ? e.currentTarget.value : Number(e.currentTarget.value))}
             >
               {#each s.choices as choice}
-                {@const why = blocked(m, s, choice)}
+                {@const why = blocked(m, s, choice, all[m.name])}
                 <option value={String(choice)} disabled={!!why} title={why}>{choice}{why ? " (not set up)" : ""}</option>
               {/each}
             </select>

@@ -30,7 +30,7 @@ export interface Manifest {
   /** `setting=value` choices that cannot be used on this computer (no model for them), and why. */
   unavailable?: Record<string, string>;
   /** Present when the stage can stop halfway for the user to check its result. */
-  pause?: { setting?: string; label?: string; message?: string; accept?: string; retry?: string };
+  pause?: { setting?: string; label?: string; message?: string; accept?: string; retry?: string; when?: string };
 }
 
 /** A file a stage makes. `kind` says how the page treats it: splat, motion (of the finished splat), video and image are shown, data is not listed. */
@@ -38,7 +38,7 @@ export interface Output {
   key: string;
   file: string;
   label?: string;
-  kind?: "splat" | "motion" | "video" | "image" | "page" | "file" | "data";
+  kind?: "splat" | "motion" | "video" | "image" | "sound" | "page" | "file" | "data";
   description?: string;
   /** Large, and made again by running the stage: Free space deletes it. */
   bulky?: boolean;
@@ -56,9 +56,9 @@ export interface StageState {
   skipped?: boolean;
   /** What the user should know about the result: a doubt, or why a stage that was switched on did nothing. */
   warnings?: string[];
-  /** The models that made the result, and what their licences allow. */
   /** Kept from the version before, because nothing it depends on had changed. */
   reused?: boolean;
+  /** The models that made the result, and what their licences allow. */
   models?: { id: string; title: string; terms: "open" | "conditions" | "noncommercial"; licence: string; url: string }[];
 }
 
@@ -153,8 +153,19 @@ export const laidOver = (settings: Params, over: Params): Params => ({
   ...Object.fromEntries(Object.entries(over).map(([stage, own]) => [stage, { ...settings[stage], ...own }])),
 });
 
-/** Why the setting `s` cannot have this value: its model was not chosen or downloaded. */
-export const blocked = (m: Manifest, s: Setting, value: unknown) => m.unavailable?.[`${s.key}=${value}`];
+/** True when a stage with these settings of its own has each value in `when`: `setting=value`, joined by ` + `. */
+export const holds = (m: Manifest, when: string, own: Record<string, unknown> = {}) =>
+  when.split(" + ").every((one) => {
+    const [key, value] = one.split("=");
+    return String(own[key] ?? m.settings.find((s) => s.key === key)?.default) === value;
+  });
+
+/** Why the setting `s` cannot have this value beside the others in `own`: its model was not chosen or downloaded. */
+export const blocked = (m: Manifest, s: Setting, value: unknown, own: Record<string, unknown> = {}) =>
+  Object.entries(m.unavailable ?? {}).find(([when]) => when.split(" + ").includes(`${s.key}=${value}`) && holds(m, when, { ...own, [s.key]: value }))?.[1];
+
+/** True when a job with these settings can stop after the stage for the user to look at its result. */
+export const stops = (m: Manifest, settings: Params) => !!m.pause && (!m.pause.when || holds(m, m.pause.when, settings[m.name]));
 
 const isVideo = (file: unknown): file is string => typeof file === "string" && /\.(mp4|mov|webm|gif)$/i.test(file);
 
@@ -170,8 +181,9 @@ export function photoOf(job: Job): string | null {
 export const ownVideo = (settings: Params) => settings.drive?.source === "video";
 export const sameVideo = (settings: Params) => ownVideo(settings) && !!settings.drive?.video && settings.drive.video === settings.cutout?.image;
 
-/** The splat models for people and for one object in several photos, and how many photos these take. */
+/** The splat models for people, for heads that talk and for one object in several photos, and how many photos these take. */
 export const PEOPLE = "lhmpp";
+export const HEADS = "uika";
 export const SIDES = "reconviagen";
 export const MOST_PHOTOS = 8;
 /** How many photos make a place, at the least and at the most. */
@@ -185,11 +197,20 @@ export function fitting(m: Manifest, settings: Params): Manifest {
   if (m.name === "splat") {
     const model = settings.splat?.model;
     const own = ["gaussians", "framing", "sharper_face", "steps", "guidance"];
-    out = model === PEOPLE ? [...own, "seed"] : model === SIDES ? [...own, "stance"] : ["stance"];
+    out = model === PEOPLE ? [...own, "seed"] : model === HEADS ? [...own, "stance", "seed"] : model === SIDES ? [...own, "stance"] : ["stance"];
   }
   if (m.name === "place") out = ["from", ...(settings.place?.from === "one" ? ["quality", "most_splats", "frames", "check", ...((settings.place.one_photo ?? "as it is") === "as it is" ? ["seed"] : [])] : ["one_photo", ...(settings.place?.walk ? [] : ["frames"])])];
   if (m.name === "finish" && (settings.place?.photos || settings.place?.walk)) out = ["clean"]; // nothing is cut out of a place
-  if (m.name === "drive") out = ["source", "words", "start", ...(ownVideo(settings) ? ["model", "seed", "timeout_minutes"] : ["fps"])];
+  const bones = settings.drive?.follow === "skeleton";
+  const talks = settings.drive?.follow === "face";
+  const by = settings.drive?.source;
+  if (m.name === "drive") {
+    out = ["source", "words", "start", ...(settings.splat?.model === PEOPLE ? [] : ["follow"]), ...(talks && by === "words" ? [] : ["speaker"])];
+    if (talks) out.push("model", "camera", "fps", "cutter", "timeout_minutes", by === "video" ? "seed" : "seconds");
+    else if (bones) out.push("model", "fps", "cutter", "timeout_minutes", ownVideo(settings) ? "seed" : "camera");
+    else out.push("camera", ...(ownVideo(settings) ? ["model", "seed", "timeout_minutes"] : ["fps"]));
+  }
+  if (m.name === "motion") out = talks ? m.settings.map((s) => s.key) : bones ? m.settings.map((s) => s.key).filter((key) => key !== "place") : ["follow", "place"];
   if ((settings.drive?.source ?? "off") === "off") {
     if (m.name === "render") out = ["version", "again"];
     if (m.name === "export") out = ["moving_page", "sequence"];
@@ -209,6 +230,15 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return (response.status === 204 ? undefined : await response.json()) as T;
 }
 
+// The latest news of every job. The answer to a request can arrive after news that is newer than it.
+const latest = new Map<string, Job>();
+async function changed(id: string, path: string, init: RequestInit): Promise<Job> {
+  const before = latest.get(id);
+  const job = await call<Job>(path, init);
+  const now = latest.get(id);
+  return now && now !== before ? now : job;
+}
+
 export const getStages = () => call<Manifest[]>("/api/stages");
 export const getPresets = () => call<Preset[]>("/api/presets");
 export const getJobs = () => call<Job[]>("/api/jobs");
@@ -226,9 +256,9 @@ export const getDownload = () => call<Download>("/api/models/progress");
 export const stopDownload = () => call<void>("/api/models/stop", { method: "POST" });
 
 /** Go on after a check; `params` carries settings changed while checking. */
-export const continueJob = (id: string, params?: Params) => call<Job>(`/api/jobs/${id}/continue`, json("POST", { params }));
+export const continueJob = (id: string, params?: Params) => changed(id, `/api/jobs/${id}/continue`, json("POST", { params }));
 /** Exchange the job's results with the version from before its last rerun. */
-export const swapPrevious = (id: string) => call<Job>(`/api/jobs/${id}/previous`, { method: "POST" });
+export const swapPrevious = (id: string) => changed(id, `/api/jobs/${id}/previous`, { method: "POST" });
 export const renameJob = (id: string, name: string) => call<Job>(`/api/jobs/${id}`, json("PATCH", { name }));
 /** Delete a finished job's bulky intermediate files. */
 export const slimJob = (id: string) => call<{ freed: number }>(`/api/jobs/${id}/slim`, { method: "POST" });
@@ -248,16 +278,16 @@ export function formatBytes(bytes: number): string {
 export const deleteJob = (id: string) => call<void>(`/api/jobs/${id}`, { method: "DELETE" });
 
 export const rerunJob = (id: string, from: string, params?: Params) =>
-  call<Job>(`/api/jobs/${id}/run`, {
+  changed(id, `/api/jobs/${id}/run`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ from, params }),
   });
 
-/** Keep a video for a finished job. Gives its path, for the `video` setting of a rerun from the drive stage. */
-export async function addVideo(id: string, file: File): Promise<string> {
+/** Keep a video or a recording for a finished job. Gives its path, for the setting of that name in a rerun from the drive stage. */
+export async function addFile(id: string, what: "video" | "voice", file: File): Promise<string> {
   const form = new FormData();
-  form.append("video", file);
+  form.append(what, file);
   return (await call<{ path: string }>(`/api/jobs/${id}/video`, { method: "POST", body: form })).path;
 }
 
@@ -315,8 +345,12 @@ export function listen(onJob: (job: Job) => void, onDeleted: (id: string) => voi
   });
   source.addEventListener("job", (event) => {
     const data = JSON.parse((event as MessageEvent<string>).data);
-    if (typeof data.deleted === "string") onDeleted(data.deleted);
-    else onJob(data as Job);
+    if (typeof data.deleted === "string") {
+      latest.delete(data.deleted);
+      return onDeleted(data.deleted);
+    }
+    latest.set(data.id, data as Job);
+    onJob(data as Job);
   });
   return () => source.close();
 }

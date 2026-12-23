@@ -16,6 +16,11 @@ key = "motion"
 from = "motion"
 output = "tracked"
 
+[[inputs]]
+key = "sound"
+from = "drive"
+output = "sound"
+
 [[outputs]]
 key = "video"
 file = "video.*"
@@ -78,7 +83,7 @@ label = "When the movement ends"
 help = """
 Only for a splat that moves.
 start over: from the beginning. Jumps, unless the movement ends as it began.
-back and forth: backwards to the start, then again. Never jumps.
+back and forth: backwards to the start, then again. Never jumps. A head that speaks starts over instead.
 stop at the end: holds the last pose."""
 
 [[settings]]

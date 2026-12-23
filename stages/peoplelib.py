@@ -57,6 +57,6 @@ def upright(splat: Splat) -> Splat:
 
 def make(stage, pictures: list, stance: str, out: Path, minutes: int) -> dict:
     """Runs LHM++ on the prepared pictures and writes the splat at ``out``."""
-    made, facts = makerlib.make(stage, "LHM++", HERE, pictures, [stance], minutes)
+    made, facts = makerlib.make(stage, "LHM++", HERE, pictures, [stance], minutes, beside={".skeleton.npz": out.with_name("skeleton.npz")})
     write_ply(out, upright(made))
     return {"gpu_mib": facts.get("gpu_mib")}

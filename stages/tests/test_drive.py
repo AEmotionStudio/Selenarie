@@ -112,3 +112,48 @@ def test_a_video_of_the_user_s(drive, tmp_path, monkeypatch):
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=blue:size=320x200:rate=30:duration=3", str(tmp_path / "input/empty.mp4")], check=True)
     with pytest.raises(SystemExit, match="nothing was found"):
         run(video="input/empty.mp4")
+
+
+@pytest.mark.parametrize("bones,params,told", [
+    (False, {"source": "words", "words": "walks"}, "has no skeleton"),
+    (True, {"source": "words", "words": " "}, "say in a sentence"),
+    (True, {"source": "video"}, "choose a video"),
+    (True, {"source": "video", "video": "input/none.mp4"}, "not found"),
+])
+def test_what_a_skeleton_needs(drive, tmp_path, monkeypatch, bones, params, told):
+    (tmp_path / "splat").mkdir()
+    (tmp_path / "splat/result.json").write_text(json.dumps({"outputs": {"skeleton": "splat/skeleton.npz"} if bones else {}, "metrics": {}}))
+    (tmp_path / "params.json").write_text(json.dumps({"follow": "skeleton", **params}))
+    monkeypatch.setattr(sys, "argv", ["run.py", "--job", str(tmp_path), "--params", str(tmp_path / "params.json")])
+    with pytest.raises(SystemExit, match=told):
+        drive.main()
+
+
+def test_the_joints_are_kept(drive, tmp_path, monkeypatch):
+    """A stand-in for Kimodo: asked once for the same words, and again for others."""
+    (tmp_path / "splat").mkdir()
+    (tmp_path / "splat/result.json").write_text(json.dumps({"outputs": {"skeleton": "splat/skeleton.npz"}, "metrics": {}}))
+    body = tmp_path / "body"
+    (body / ".venv/bin").mkdir(parents=True)
+    (body / ".venv/bin/python").write_text(f"#!/bin/sh\nexec '{sys.executable}' \"$@\"\n")
+    (body / ".venv/bin/python").chmod(0o755)
+    (body / "kimodo_motion.py").write_text(
+        "import json, sys, numpy\nr = json.load(open(sys.argv[1]))\nc = r['clips'][0]\nopen(sys.argv[0] + '.calls', 'a').write(c['prompt'] + '\\n')\n"
+        "print(json.dumps({'done': 0, 'peak_mib': 7}), flush=True)\n"
+        "if 'fail' in c['prompt']: sys.exit('it went wrong')\nnumpy.savez(r['out'] + '/clip00.npz', world=numpy.zeros((c['frames'], 22, 3, 3)))\n")
+    monkeypatch.setattr(drive, "BODY", body)
+    monkeypatch.setenv("STUDIO_MIN_FREE_GPU_MIB", "0")
+    monkeypatch.setenv("STUDIO_MIN_FREE_MEMORY_MIB", "0")
+
+    def run(words):
+        (tmp_path / "params.json").write_text(json.dumps({"follow": "skeleton", "source": "words", "words": words, "seconds": 20}))
+        monkeypatch.setattr(sys, "argv", ["run.py", "--job", str(tmp_path), "--params", str(tmp_path / "params.json")])
+        drive.main()
+        return json.loads((tmp_path / "drive/result.json").read_text())
+
+    first = run("walks")
+    assert first["outputs"] == {"moves": "drive/moves.npz"} and first["metrics"]["seconds"] == 10 and not first["metrics"]["reused"]
+    assert run("walks")["metrics"]["reused"] and not run("runs")["metrics"]["reused"]
+    assert (body / "kimodo_motion.py.calls").read_text() == "walks\nruns\n"
+    with pytest.raises(SystemExit, match="could not be made: it went wrong"):
+        run("fail")

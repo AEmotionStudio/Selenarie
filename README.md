@@ -24,7 +24,8 @@ In the viewer you can cut parts away with a lasso or a box, and compare two spla
 - 16 GB of memory should be enough for photos; drawing from a description needs more.
 - About 7 GB of disk space for the programs and 4 GB for the smallest set of models.
 - For moving splats, 32 GB of memory and about 20 GB more disk space (14 GB of models and 6 GB of programs), and another 37 GB to describe the movement in words. The graphics card should be free of other work.
-- For people, 14 GB more disk space (8 GB of models and 6 GB of programs).
+- For people, 14 GB more disk space (8 GB of models and 6 GB of programs). To move them, another 8 GB for movements in words and 8 GB more for those from a video.
+- For heads that talk, 18 GB more disk space (6 GB of models and 12 GB of programs, half of which people use as well).
 - For places, 6 GB more disk space for programs, and 3 GB for the model that makes one from a single photo, or 14 GB to have its surroundings made up as well (39 GB while it is set up).
 - `git`, `uv`, `node`, `pnpm`, `ffmpeg` and Rust.
 
@@ -52,6 +53,7 @@ Under **How it moves**, choose *words* and write one movement in a sentence ("it
 
 - The video has to start in the pose of the splat, with the whole subject in view all the time. A still camera works best.
 - After the driving video is made, the job waits, so that you can look at it before the splat follows.
+- People made with LHM++ move in a better and faster way; see **People**.
 - **ActionMeshV2, which finds the movement, is for non-commercial use only, and so are the moving splats it makes.** The still splat and films of it are not affected.
 - `scripts/setup-motion.sh` needs a ready-made part that fits RTX 40 cards on a recent Linux. On other computers it builds that part, which needs NVIDIA's CUDA toolkit 13 and takes about three hours.
 
@@ -78,14 +80,43 @@ scripts/studio.sh run front.png left.png back.png right.png
 Choose **Person** on the page and give one to eight photos of the same person in the same clothes. One is enough: the page then draws the left side, the back and the right side from it first, which takes just under a minute, and makes the splat from all four. If you have real photos from other sides, add them; they are better than drawn ones. Tick the check box to see the drawn sides before the splat is made, and to draw them again if one is wrong. The pose in the photos does not matter, because LHM++ stands the person up in a pose of its own.
 
 - It needs about 8.5 GB free on the graphics card and takes about half a minute.
-- It is made for people and human-like characters. Animals come out with human faces and limbs; use *Object or animal* for them.
+- It is made for people and human-like characters. Animals come out with human faces and limbs; use *Object* for them.
 - Long dresses stay whole when the person stands *relaxed*. Choose *apart* under **Splat settings** when arms and legs are to move a lot.
-- The person cannot follow a video that starts in another pose. Say the movement in words instead.
+- **Make it move** turns the person's joints, so limbs and face keep their shape. Say what the person does ("a person walks forward and waves"), which takes half a minute (Kimodo), or choose a video: the person then moves as whoever is in it, fingers included, in a minute or two (GEM-X). It can show anyone in any pose; the whole body should be in view.
+- Or choose **Video** and **Person** to make the person and the movement from the same video.
+- Clothes and hair go along stiffly, and a long skirt parts between the legs at large steps. The face does not move.
+- *Walking* says whether the person walks on the spot or really goes somewhere.
 - **LHM++ needs the body models SMPL-X and FLAME, which are for non-commercial research only, and so are the people made with it.** Its support files come as pickle files, which can run code when opened. The setup reads only the numbers in them and turns them into safetensors; nothing else is opened.
 
 ```sh
 scripts/studio.sh run front.png side.png back.png --set splat.model=lhmpp  # several photos of one person
 scripts/studio.sh run photo.png --set splat.model=lhmpp --set turnaround.sides=around  # one photo
+scripts/studio.sh animate <job> --words "a person jumps for joy"                       # moved by the skeleton
+scripts/studio.sh run --video dance.mp4 --set splat.model=lhmpp                        # person and movement from one video
+```
+
+## Heads that talk
+
+Choose **Head** on the page and give one to eight photos of the same person (UIKA). One from the front is enough; a few more from both sides give a better likeness. When the head is made, choose **Make it move**:
+
+- **Say these words:** you type, a computer voice speaks in English (Kokoro, ten voices), and the face moves with it.
+- **Follow a voice:** a recording of up to 90 seconds, in any language. One voice without music works best.
+- **Follow a face:** the head does what a face in a video does, for up to 20 seconds, with the eyes, the brows and the turns of the head. It can be anyone's face, large in the picture and mostly from the front.
+
+The film, the viewer and **Web page that moves** have the sound in them; beside a **Splat for every frame** it is a file of its own. In the viewer press Play to hear it.
+
+- It needs about 7 to 9 GB free on the graphics card and takes about 20 seconds. Making it talk takes about 20 seconds more, and filming it one to three minutes.
+- Eyes, nose and mouth have to be in sight in every photo.
+- It is a head with neck and shoulders. It is not joined to a **Person**, whose face does not move.
+- From words or a voice the face speaks, blinks and sways a little, but shows no feelings of its own; a video does.
+- Use photos and voices only of people who agree to it.
+- **UIKA needs the head model FLAME, which is for non-commercial research only, and so are the heads made with it.** All its files are turned into safetensors before anything opens them.
+
+```sh
+scripts/studio.sh run front.jpg left.jpg right.jpg --set splat.model=uika                    # a head
+scripts/studio.sh animate <job> --words "Hello, how are you?" --set drive.speaker=emma        # it says this
+scripts/studio.sh animate <job> --voice speech.wav                                           # it says what is said here
+scripts/studio.sh animate <job> --video face.mp4 --set drive.seconds=20                      # it does what this face does
 ```
 
 ## Places

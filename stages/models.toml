@@ -18,8 +18,9 @@
 #   run        scripts to run afterwards
 #   env        a Python environment only this model needs, and env_gb its size
 #
-# Licences of the splat models read on 2026-12-22, of the others on 2026-12-19. They can
-# change; the publisher's page is what counts.
+# Licences of the splat models and of what moves people and heads read on 2026-12-22
+# and 23, of the others on 2026-12-19. They can change; the publisher's page is what
+# counts.
 
 [[model]]
 id = "qwen-image"
@@ -190,6 +191,89 @@ files = [
 run = ["scripts/setup-people.sh"]
 env = "stages/people/.venv"
 env_gb = 6.3
+
+[[model]]
+id = "uika"
+title = "UIKA"
+use = "Makes the splat of a head that can move its face, from one to eight photos"
+step = "Splat"
+size_gb = 5.0
+licence = "MIT, with FLAME files for non-commercial use"
+url = "https://huggingface.co/Yuukki/UIKA"
+terms = "noncommercial"
+instead = "Idol. The head it makes stays still or follows a film."
+note = "UIKA is MIT. It cannot run without the head model FLAME, which is for non-commercial research only; so are the heads made with it. The FLAME files come from the download of another project, LAM, and are turned into safetensors before anything opens them."
+files = [
+  "stages/face/vendor/UIKA/uika/runners/infer/checkpoint.py",
+  "models/face/uika.safetensors",
+  "models/face/flame/flame2023.pkl.safetensors",
+  "models/face/shapes.safetensors",
+]
+run = ["scripts/setup-people.sh programs", "scripts/setup-face.sh"]
+env = "stages/people/.venv"
+env_gb = 6.3
+
+[[model]]
+id = "talking"
+title = "Kokoro, Audio2Expression and Face Landmarker"
+use = "Make a head talk: from words, from a recording of a voice, or as in a video of a face"
+step = "Motion"
+size_gb = 0.8
+licence = "Apache-2.0, with FLAME files for non-commercial use"
+url = "https://huggingface.co/hexgrad/Kokoro-82M"
+terms = "noncommercial"
+instead = "Nothing on this list makes a head talk for commercial use."
+needs = ["uika"]
+note = "Kokoro-82M speaks your words, LAM Audio2Expression moves the face to a voice, and MediaPipe's Face Landmarker reads a face in a video. All three are Apache-2.0, but they move only heads made with UIKA, by the expressions of FLAME, which is for non-commercial research only. For words that Kokoro's dictionary does not know, the program eSpeak NG (GPL-3.0) is installed with them."
+files = [
+  "models/face/voice.safetensors",
+  "models/face/face_landmarker.task",
+  "models/face/kokoro/model.safetensors",
+  "models/face/kokoro/voices.safetensors",
+]
+run = ["scripts/setup-face.sh"]
+env = "stages/face/.venv"
+env_gb = 6.0
+
+[[model]]
+id = "kimodo"
+title = "Kimodo"
+use = "Makes a person move from a description, by their skeleton"
+step = "Motion"
+size_gb = 2.4
+licence = "NVIDIA Open Model License; its text reader Apache-2.0"
+url = "https://huggingface.co/nvidia/Kimodo-SOMA-RP-v1.2"
+terms = "open"
+files = [
+  "stages/body/vendor/kimodo/kimodo/model/kimodo_model.py",
+  "models/body/Kimodo-SOMA-RP-v1.2/model.safetensors",
+  "models/body/Qwen3-Embedding-0.6B/model.safetensors",
+  "models/body/text-adapter/adapter.safetensors",
+]
+run = ["scripts/setup-body.sh"]
+env = "stages/body/.venv"
+env_gb = 5.9
+
+[[model]]
+id = "gemx"
+title = "GEM-X"
+use = "Makes a person move as someone does in a video, by their skeleton"
+step = "Motion"
+size_gb = 7.6
+licence = "Apache-2.0"
+url = "https://huggingface.co/nvidia/GEM-X"
+terms = "open"
+files = [
+  "stages/body/vendor/gem-x/gem/inference/body_video.py",
+  "models/body/GEM-X/pose.safetensors",
+  "models/body/GEM-X/points.safetensors",
+  "models/body/GEM-X/motion.safetensors",
+  "models/body/GEM-X/people.onnx",
+  "models/body/GEM-X/soma/SOMA_neutral.npz",
+]
+run = ["scripts/setup-body.sh video"]
+env = "stages/body/.venv"
+env_gb = 5.9
 
 [[model]]
 id = "reconviagen"

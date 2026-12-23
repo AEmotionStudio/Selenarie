@@ -28,6 +28,8 @@ async function start() {
   scene.add(new SparkRenderer({ renderer }), mesh);
   await mesh.initialized;
   const mover = new Mover(mesh, motion);
+  const said = taken("sound");
+  const voice = said.length ? new Audio(URL.createObjectURL(new Blob([said], { type: "audio/mp4" }))) : null;
   document.body.prepend(renderer.domElement);
 
   const reach = Math.max(...motion.size, 1e-6);
@@ -57,8 +59,17 @@ async function start() {
   const length = lengthOf(motion);
   bar.max = String(length);
   let running = false, moment = 0, last = 0;
+  /** The sound leads; without it, where a browser cannot play it, the movement still runs. */
+  const speak = () => {
+    voice!.currentTime = moment;
+    voice!.play().catch(() => {});
+  };
   const run = (on: boolean) => {
     running = on;
+    if (voice) {
+      if (on) speak();
+      else voice.pause();
+    }
     button.textContent = on ? "Pause" : "Play";
   };
   const goTo = (seconds: number) => {
@@ -72,11 +83,17 @@ async function start() {
     goTo(+bar.value);
   };
   goTo(0);
-  run(!matchMedia("(prefers-reduced-motion: reduce)").matches);
+  // Nothing begins to talk by itself, and browsers would not let it.
+  run(!voice && !matchMedia("(prefers-reduced-motion: reduce)").matches);
   renderer.setAnimationLoop((now) => {
     // After a while in another tab it goes on where it was.
     if (running) {
-      goTo((moment + Math.min(now - last, 100) / 1000) % length);
+      if (voice && !voice.paused && !voice.ended && voice.currentTime > 0) goTo(Math.min(voice.currentTime, length));
+      else {
+        const next = moment + Math.min(now - last, 100) / 1000;
+        goTo(next % length);
+        if (voice && next >= length) speak();
+      }
       bar.value = String(moment);
     }
     last = now;

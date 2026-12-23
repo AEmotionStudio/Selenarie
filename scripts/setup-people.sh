@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Set up LHM++, which makes people from up to eight photos: its code, its own Python 3.10 environment and its weights.
+# With the argument "programs" it stops after the environment, which the talking heads (setup-face.sh) use as well.
 # Safe to re-run; finished steps are skipped, and a stopped download goes on where it was.
 #
 # What it fetches, and under which terms:
@@ -36,6 +37,11 @@ uv pip install --python "$PY" --no-deps spconv-cu121==2.3.8 \
 uv pip install --python "$PY" "setuptools<75" numpy==1.23.0 torch==2.3.0 einops roma accelerate smplx omegaconf==2.3.0 pillow==10.4.0 plyfile \
   PyYAML safetensors scipy scikit-image timm==1.0.15 transformers==4.41.2 huggingface_hub==0.23.2 kornia==0.7.2 "opencv-python-headless<4.11" \
   jaxtyping==0.2.38 typeguard==2.13.3 loguru trimesh==4.4.9 iopath fvcore cumm ccimport addict rich ninja tqdm diffusers==0.32.0
+
+if [ "${1:-}" = programs ]; then
+  "$ROOT/scripts/setup-done.sh" "$0" "$@"
+  exit 0
+fi
 
 get() { # address, sha256, target
   if [ -s "$3" ]; then return; fi

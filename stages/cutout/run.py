@@ -112,7 +112,7 @@ def main() -> None:
         warning = "Almost the whole photo was kept. The background may not have been removed."
     elif sides := cut_off(alpha):
         warning = (f"The object touches the {' and '.join(sides)} edge of the picture, so a part of it may be missing, such as the feet. "
-                   "The splat ends where the picture ends; a picture that shows it whole works better.")
+                   "The splat ends where the picture ends; a picture that shows it whole works better. For a head that can talk this does not matter.")
     if warning:
         stage.log(warning)
     out = stage.out_dir / "cutout.png"

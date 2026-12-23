@@ -41,7 +41,7 @@ type Shared = State<Arc<App>>;
 
 // Its own name: cookies are shared between ports, and Anazurie may be running as well.
 const COOKIE: &str = "selenarie_token";
-const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; \
+const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; media-src 'self' blob:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; \
                    connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; \
                    base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 
@@ -343,24 +343,21 @@ async fn open_target(kind: Upload, name: &str, head: &[u8], dir: &FsPath) -> Res
     Ok((f, rel))
 }
 
-/// Keep a video for a job that is there already. Answers with its path, for the setting of a rerun; nothing runs yet.
+/// Keep a video or a recording for a job that is there already. Answers with its path, for the setting of a rerun; nothing runs yet.
 async fn add_video(State(app): Shared, Path(id): Path<String>, mut form: Multipart) -> Result<Json<Value>, ApiError> {
     if app.hub.get(&id).is_none() {
         return Err(not_found());
     }
-    if !app.hub.takes_videos() {
-        return Err(bad("The stage that reads videos is missing."));
-    }
     let failed = |e: String| (StatusCode::INTERNAL_SERVER_ERROR, e);
-    // In a folder of its own until it is complete.
-    let (name, part) = app.hub.new_part(&id).map_err(failed)?;
-    let saved = async {
-        let field = form.next_field().await.map_err(|e| bad(format!("upload failed: {e}")))?;
-        let field = field.filter(|f| f.name() == Some("video")).ok_or_else(|| bad("A video is required."))?;
-        save_upload(field, Upload::Video, &part).await
+    let field = form.next_field().await.map_err(|e| bad(format!("upload failed: {e}")))?.ok_or_else(|| bad("A video or a recording is required."))?;
+    let kind = field.name().and_then(Upload::from_field).filter(|k| matches!(k, Upload::Video | Upload::Voice)).ok_or_else(|| bad("A video or a recording is required."))?;
+    if !app.hub.takes(kind) {
+        return Err(bad("The stage that reads such files is missing."));
     }
-    .await;
-    let kept = saved.and_then(|rel| app.hub.keep_video(&id, &name, &part.join(rel)).map_err(failed));
+    // In a folder of its own until it is complete.
+    let (name, part) = app.hub.new_part(&id, kind).map_err(failed)?;
+    let saved = save_upload(field, kind, &part).await;
+    let kept = saved.and_then(|rel| app.hub.keep_added(&id, &name, &part.join(rel)).map_err(failed));
     let _ = tokio::fs::remove_dir_all(&part).await;
     Ok(Json(json!({ "path": kept? })))
 }
@@ -480,6 +477,11 @@ fn content_type(path: &FsPath) -> &'static str {
         Some("mp4") => "video/mp4",
         Some("webm") => "video/webm",
         Some("mov") => "video/quicktime",
+        Some("m4a") => "audio/mp4",
+        Some("mp3") => "audio/mpeg",
+        Some("wav") => "audio/wav",
+        Some("ogg") => "audio/ogg",
+        Some("flac") => "audio/flac",
         _ => "application/octet-stream",
     }
 }

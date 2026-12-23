@@ -29,17 +29,32 @@ label = "What the model saw"
 kind = "image"
 description = "The picture as it was framed for the model"
 
+[[outputs]]
+key = "skeleton"
+file = "skeleton.npz"
+label = "Skeleton"
+kind = "data"
+description = "The joints of a person made with LHM++, and which splats hang on which"
+
+[[outputs]]
+key = "face"
+file = "face.npz"
+label = "Face"
+kind = "data"
+description = "Where every splat of a talking head sits on the face, so that it can move"
+
 [[settings]]
 key = "model"
 type = "string"
 default = "auto"
-choices = ["auto", "idol", "triposplat", "lhmpp", "reconviagen"]
+choices = ["auto", "idol", "triposplat", "lhmpp", "uika", "reconviagen"]
 label = "Splat model"
 help = """
 auto: the first of these that you have set up.
 idol: Idol. Handles real photos as well as drawn pictures.
 triposplat: TripoSplat. The model Idol was built from.
 lhmpp: LHM++. For people and human-like characters only; takes up to eight photos of the same one. It stands them up in a pose of its own. For non-commercial use.
+uika: UIKA. For the head of a person alone, from one to eight photos of the face. It can talk afterwards. For non-commercial use.
 reconviagen: ReconViaGen. For one object in two to eight photos from different sides. For non-commercial use."""
 
 [[settings]]
@@ -140,6 +155,10 @@ when = "model=triposplat"
 [[requires]]
 model = "lhmpp"
 when = "model=lhmpp"
+
+[[requires]]
+model = "uika"
+when = "model=uika"
 
 [[requires]]
 model = "reconviagen"

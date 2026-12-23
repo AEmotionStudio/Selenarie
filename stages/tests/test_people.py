@@ -73,12 +73,13 @@ def job(tmp_path, monkeypatch, script):
 
 def test_all_photos_reach_the_model(tmp_path, monkeypatch, capsys):
     note = json.dumps({"step": "made", "fraction": 0.9, "message": "m", "gpu_mib": 7})
-    job(tmp_path, monkeypatch, f"echo chatter\necho \"$@\" > '{tmp_path}/given'\ncp '{tmp_path}/lhm.ply' \"$2\"\necho '@@{note}'\n")
+    job(tmp_path, monkeypatch, f"echo chatter\necho \"$@\" > '{tmp_path}/given'\ncp '{tmp_path}/lhm.ply' \"$2\"\necho bones > \"${{2%.ply}}.skeleton.npz\"\necho '@@{note}'\n")
     splat.main()
     given = (tmp_path / "given").read_text().split()
     assert given[2] == "relaxed" and [g.rsplit("/")[-1] for g in given[3:]] == ["0.png", "1.png"]
     result = json.loads((tmp_path / "job/splat/result.json").read_text())
     assert result["metrics"] == {"model": "lhmpp", "splats": 2, "camera": {"yaw": 0.0, "pitch": 0.0}, "photos": 2, "gpu_mib": 7, "warning": None}
+    assert (tmp_path / "job" / result["outputs"]["skeleton"]).read_text() == "bones\n"
     assert np.allclose(splatlib.read_ply(tmp_path / "job/splat/raw.ply").points()[0], [0, -1, 0])
     assert (tmp_path / "job/splat/people.log").read_text() == "chatter\n" and "chatter" not in capsys.readouterr().out
 

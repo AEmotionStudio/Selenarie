@@ -1,6 +1,6 @@
 name = "drive"
 title = "How it moves"
-description = "Optional. Gets a video of the movement, made from your words or your own, and cuts the subject out of every frame."
+description = "Optional. Finds the movement: from your words, from a video of yours, or for a talking head from a recording."
 order = 2
 kinds = ["object", "import"]
 command = [".venv/bin/python", "run.py"]
@@ -25,23 +25,62 @@ label = "Frames"
 kind = "data"
 description = "The cut-out frames"
 
+[[outputs]]
+key = "moves"
+file = "moves.npz"
+label = "Moves"
+kind = "data"
+description = "How the joints of a skeleton turn, or how a face moves"
+
+[[outputs]]
+key = "sound"
+file = "sound.m4a"
+label = "Sound"
+kind = "sound"
+description = "What the head says"
+
 [[settings]]
 key = "source"
 type = "string"
 default = "off"
-choices = ["off", "words", "video"]
+choices = ["off", "words", "video", "voice"]
 label = "Make it move"
 help = """
 off: the splat stays still.
 words: a video is made from a picture of the splat and your description.
-video: it moves as in a video of yours. The video has to start in the pose of the splat."""
+video: it moves as in a video of yours. The video has to start in the pose of the splat.
+voice: only for a talking head. It says what is said in a recording of yours."""
+
+[[settings]]
+key = "follow"
+type = "string"
+default = "film"
+choices = ["film", "skeleton", "face"]
+label = "It follows"
+help = """
+film: a film of the movement. For anything; it needs a few minutes.
+skeleton: joints that turn. Only for a person made with LHM++. Done in seconds, limbs keep their shape, and your video can show someone else in any pose. Clothes and hair go along stiffly.
+face: only for a head made with UIKA. It says your words, talks along with a recording, or does what a face in a video does. Done in seconds."""
 
 [[settings]]
 key = "words"
 type = "string"
 default = ""
 label = "What it does"
-help = "For words only. One movement in a sentence, such as: it walks slowly forward, swinging its arms."
+help = "For words only. One movement in a sentence, such as: it walks slowly forward, swinging its arms. For a talking head: what it says, in English."
+
+[[settings]]
+key = "speaker"
+type = "string"
+default = "heart"
+choices = ["heart", "bella", "nicole", "michael", "fenrir", "puck", "emma", "isabella", "george", "fable"]
+label = "Voice"
+help = """
+Only for a talking head that says your words.
+heart, bella, nicole: American, higher voices; nicole whispers.
+michael, fenrir, puck: American, lower voices.
+emma, isabella: British, higher voices.
+george, fable: British, lower voices."""
 
 [[settings]]
 key = "model"
@@ -70,7 +109,15 @@ default = 3.0
 min = 1.5
 max = 20.0
 label = "Length (seconds)"
-help = "Longer takes more time. A video made from words lasts 5 seconds at most."
+help = "Longer takes more time. From words 5 seconds at most, or 10 with a skeleton. A talking head takes as long as it speaks."
+
+[[settings]]
+key = "camera"
+type = "string"
+default = "moving"
+choices = ["moving", "still"]
+label = "Camera of your video"
+help = "Only for a skeleton. still: it stood on a tripod. moving: it was held in the hand or followed the person."
 
 [[settings]]
 key = "fps"
@@ -95,7 +142,7 @@ default = 7
 min = 0
 max = 2147483647
 label = "Seed"
-help = "For words only. Another number gives another movement."
+help = "Another number gives another movement from the same words. For a talking head: other moments to blink and nod."
 
 [[settings]]
 key = "video"
@@ -103,6 +150,13 @@ type = "path"
 role = "video"
 label = "Your video"
 help = "Set for you when you choose a video."
+
+[[settings]]
+key = "voice"
+type = "path"
+role = "voice"
+label = "Your recording"
+help = "Set for you when you choose a recording."
 
 [[settings]]
 key = "timeout_minutes"
@@ -117,6 +171,19 @@ label = "Check the movement before going on"
 message = "The driving video is ready. The splat will follow it, so look for limbs that melt or a subject that turns into something else."
 accept = "Looks right, continue"
 retry = "Try another movement"
+when = "follow=film"
+
+[[requires]]
+model = "kimodo"
+when = "follow=skeleton + source=words"
+
+[[requires]]
+model = "gemx"
+when = "follow=skeleton + source=video"
+
+[[requires]]
+model = "talking"
+when = "follow=face"
 
 [[requires]]
 name = "ComfyUI (private copy)"
@@ -125,12 +192,12 @@ setup = "scripts/setup-comfy.sh"
 
 [[requires]]
 model = "wan22-i2v"
-when = "model=wan22-i2v + source=words"
+when = "model=wan22-i2v + source=words + follow=film"
 
 [[requires]]
 model = "ben3"
-when = "cutter=ben3"
+when = "cutter=ben3 + follow=film"
 
 [[requires]]
 model = "birefnet"
-when = "cutter=birefnet"
+when = "cutter=birefnet + follow=film"

@@ -79,6 +79,8 @@ def write_moving(stage: Stage, motion: dict, splat: Path, about: dict, done: int
     whole = read_ply(splat)
     if moves["splats"] != len(whole):
         raise SystemExit("export: the movement belongs to another version of this splat; run the motion stage again")
+    follow, said = motion.get("params", {}).get("follow", "film"), (stage.optional_result("drive") or {}).get("outputs", {}).get("sound")
+    sound = stage.job_path(said) if said else None
     if p["moving_page"]:
         out = stage.out_dir / MOVING["moving_page"]
         if not PLAYER.is_file():
@@ -87,7 +89,7 @@ def write_moving(stage: Stage, motion: dict, splat: Path, about: dict, done: int
             warnings.append("The web page that moves was left out: the splat in it would be an SPZ, and this one is too small or too far away for that.")
         else:
             stage.progress("moving_page", done / steps, f"Writing {out.name}")
-            export_moving.page(out, STAGE_DIR / "player.html", PLAYER, splat, path, job_name(stage))
+            export_moving.page(out, STAGE_DIR / "player.html", PLAYER, splat, path, job_name(stage), follow, sound)
             outputs["moving_page"] = stage.relative(out)
             done += 1
     if p["sequence"] != "off":
@@ -96,7 +98,7 @@ def write_moving(stage: Stage, motion: dict, splat: Path, about: dict, done: int
             warnings.append("The splat for every frame was left out: it is too small or too far away for SPZ. Choose ply instead.")
         else:
             tell = lambda t: stage.progress("sequence", (done + (steps - done) * t / count) / steps, f"Writing frame {t + 1} of {count}")  # noqa: E731
-            export_moving.sequence(out, p["sequence"], whole, rig, moves["fps"], p["spz_version"], tell)
+            export_moving.sequence(out, p["sequence"], whole, rig, moves["fps"], p["spz_version"], tell, follow, sound)
             outputs["sequence"] = stage.relative(out)
     return outputs, warnings
 

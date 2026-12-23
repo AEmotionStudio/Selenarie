@@ -251,6 +251,22 @@ pub fn sniff_video(head: &[u8]) -> Option<&'static str> {
     }
 }
 
+/// Type of a recording from the first bytes of a file.
+pub fn sniff_sound(head: &[u8]) -> Option<&'static str> {
+    if head.len() >= 12 && &head[..4] == b"RIFF" && &head[8..12] == b"WAVE" {
+        return Some("wav");
+    }
+    match head {
+        [b'f', b'L', b'a', b'C', ..] => Some("flac"),
+        [b'O', b'g', b'g', b'S', ..] => Some("ogg"),
+        [b'I', b'D', b'3', ..] => Some("mp3"),
+        [0xff, second, ..] if second & 0xe6 == 0xe2 => Some("mp3"), // a frame of layer 3
+        [_, _, _, _, b'f', b't', b'y', b'p', b'M', b'4', b'A' | b'B', ..] => Some("m4a"),
+        // Phones and browsers record into the containers of videos, with or without pictures.
+        _ => sniff_video(head).filter(|kind| *kind != "gif"),
+    }
+}
+
 /// Splat type from the file name, cross-checked with the content where possible.
 pub fn sniff_splat(file_name: &str, head: &[u8]) -> Option<&'static str> {
     let lower = file_name.to_ascii_lowercase();
@@ -319,6 +335,8 @@ pub enum Upload {
     Photo(u16),
     /// A video of walking through a place.
     Walk,
+    /// A recording for a head that is there already to talk along with.
+    Voice,
 }
 
 /// How many more photos of the same object or person a job takes, and where they are kept.
@@ -331,9 +349,19 @@ pub const FEWEST_PHOTOS: usize = 8;
 const PHOTOS: &str = "input/photos";
 /// What makes a splat from several photos, unless the job says otherwise. For people that is lhmpp, which has to be asked for.
 const FOR_VIEWS: (&str, &str, &str) = ("splat", "model", "reconviagen");
+/// The models whose splats can move by themselves, and what those then follow instead of a film (`drive.follow`).
+const MOVED_BY: [(&str, &str); 2] = [("lhmpp", "skeleton"), ("uika", "face")];
+
+/// What a splat follows when nothing else is chosen, by what the splat stage made beside it. None: a film.
+pub fn follows(outputs: &BTreeMap<String, String>) -> Option<&'static str> {
+    MOVED_BY.iter().map(|(_, follow)| *follow).find(|follow| outputs.contains_key(*follow))
+}
 
 /// Whether a job can start from these files, with or without a description.
 pub fn check_start(uploads: &[Upload], prompt: bool) -> Result<(), String> {
+    if uploads.contains(&Upload::Voice) {
+        return Err("A recording is for a talking head that is finished: make the head first.".into());
+    }
     let video = uploads.contains(&Upload::Video);
     let photos = uploads.iter().filter(|u| matches!(u, Upload::Photo(_))).count();
     if photos > 0 || uploads.contains(&Upload::Walk) {
@@ -370,6 +398,7 @@ impl Upload {
             "view" => Some(Upload::View(1)),
             "photo" => Some(Upload::Photo(1)),
             "walk" => Some(Upload::Walk),
+            "voice" => Some(Upload::Voice),
             _ => None,
         }
     }
@@ -383,13 +412,14 @@ impl Upload {
             Upload::View(_) => "views",
             Upload::Photo(_) => "photos",
             Upload::Walk => "walk",
+            Upload::Voice => "voice",
         }
     }
 
     /// The kind of job that starts from this file.
     pub fn job_kind(self) -> &'static str {
         match self {
-            Upload::Image | Upload::Video | Upload::View(_) => OBJECT,
+            Upload::Image | Upload::Video | Upload::View(_) | Upload::Voice => OBJECT,
             Upload::Splat => "import",
             Upload::Photo(_) | Upload::Walk => "place",
         }
@@ -401,6 +431,7 @@ impl Upload {
             Upload::Image | Upload::View(_) | Upload::Photo(_) => "a PNG, JPEG or WebP image",
             Upload::Splat => "a Gaussian splat (PLY, SPZ, SOG, SPLAT or KSPLAT)",
             Upload::Video | Upload::Walk => "a video (MP4, MOV, WebM or GIF)",
+            Upload::Voice => "a recording (WAV, MP3, M4A, OGG or FLAC)",
         }
     }
 
@@ -408,6 +439,7 @@ impl Upload {
         match self {
             Upload::Image | Upload::View(_) | Upload::Photo(_) => 64 * 1024 * 1024,
             Upload::Splat | Upload::Video | Upload::Walk => 1024 * 1024 * 1024,
+            Upload::Voice => 256 * 1024 * 1024,
         }
     }
 
@@ -420,6 +452,7 @@ impl Upload {
             Upload::View(n) => sniff_image(head).map(|e| format!("{VIEWS}/{n}.{e}")),
             Upload::Photo(n) => sniff_image(head).map(|e| format!("{PHOTOS}/{n:03}.{e}")),
             Upload::Walk => sniff_video(head).map(|e| format!("input/walk.{e}")),
+            Upload::Voice => sniff_sound(head).map(|e| format!("input/voice.{e}")),
         }
     }
 }
@@ -596,26 +629,32 @@ impl Hub {
 
     /// True when a job can be given a video to move by (the drive stage is installed).
     pub fn takes_videos(&self) -> bool {
-        self.manifests.iter().any(|m| m.settings.iter().any(|s| s.role.as_deref() == Some(Upload::Video.role())))
+        self.takes(Upload::Video)
+    }
+
+    /// True when a stage reads such a file.
+    pub fn takes(&self, upload: Upload) -> bool {
+        self.manifests.iter().any(|m| m.settings.iter().any(|s| s.role.as_deref() == Some(upload.role())))
     }
 
     /// A folder inside a job for a file that is still arriving, and the name the file will get.
-    pub fn new_part(&self, id: &str) -> Result<(String, PathBuf), String> {
-        let name = format!("video-{}", random_hex(4).map_err(|e| e.to_string())?);
+    pub fn new_part(&self, id: &str, upload: Upload) -> Result<(String, PathBuf), String> {
+        let name = format!("{}-{}", upload.role(), random_hex(4).map_err(|e| e.to_string())?);
         let part = self.job_dir(id).ok_or("no such job")?.join("input").join(format!("{name}.part"));
         std::fs::create_dir_all(part.join("input")).map_err(|e| e.to_string())?;
         Ok((name, part))
     }
 
-    /// Give a video that has arrived its place among the job's files. Those added before go, unless a version of the job uses them.
-    pub fn keep_video(&self, id: &str, name: &str, file: &Path) -> Result<String, String> {
+    /// Give a video or a recording that has arrived its place among the job's files. Those added before go, unless a version of the job uses them.
+    pub fn keep_added(&self, id: &str, name: &str, file: &Path) -> Result<String, String> {
         let (job, dir) = (self.get(id).ok_or("no such job")?, self.root.join("jobs").join(id));
-        let ending = file.extension().and_then(|e| e.to_str()).unwrap_or("mp4");
+        let ending = file.extension().and_then(|e| e.to_str()).unwrap_or("bin");
+        let kind = name.split_inclusive('-').next().unwrap_or(name); // "video-" or "voice-"
         let used = [Some(&job.params), job.waiting.as_ref().and_then(|w| w.params.as_ref()), job.previous.as_ref().map(|p| &p.params)];
         let used = used.into_iter().flatten().map(|p| Value::Object(p.clone()).to_string()).collect::<String>();
         for old in std::fs::read_dir(dir.join("input")).map_err(|e| e.to_string())?.flatten() {
             let old_name = old.file_name().to_string_lossy().into_owned();
-            if old_name.starts_with("video-") && !used.contains(&old_name) && old.path().is_file() {
+            if old_name.starts_with(kind) && !used.contains(&old_name) && old.path().is_file() {
                 let _ = std::fs::remove_file(old.path());
             }
         }
@@ -687,6 +726,21 @@ impl Hub {
                 set(&stage, &key, Value::String(CONCEPT_IMAGE.into()));
             }
         }
+        let model = params.get("splat").and_then(|p| p.get("model")).and_then(Value::as_str);
+        let own = MOVED_BY.iter().find(|(id, _)| Some(*id) == model).map(|(_, follow)| *follow);
+        // A head is best seen from the front, and there is not much to see behind it.
+        if own == Some("face") && film.get("move").is_none() && self.manifest("render").is_some_and(|m| m.setting("move").is_some())
+            && let Some(render) = params.entry("render").or_insert_with(|| Value::Object(Map::new())).as_object_mut() {
+                render.insert("move".into(), "swing".into());
+            }
+        // A person is stood up in a pose of its own, which no film starts in: its skeleton follows instead. A head moves its face.
+        let of = |stage: &str, key: &str| params.get(stage).and_then(|p| p.get(key)).and_then(Value::as_str);
+        if let Some(own) = own && of("drive", "source").is_some_and(|s| s != "off") && of("drive", "follow").is_none()
+            && let Some(drive) = params.get_mut("drive").and_then(Value::as_object_mut)
+            && self.manifest("drive").is_some_and(|m| m.setting("follow").is_some()) {
+                drive.insert("follow".into(), own.into());
+            }
+        self.follow_alike(&mut params);
         let job = Job {
             id: id.to_string(),
             name: name.to_string(),
@@ -702,6 +756,23 @@ impl Hub {
         self.lock().jobs.insert(id.to_string(), job.clone());
         self.update(id, |_| {});
         job
+    }
+
+    /// Whether a film, a skeleton or a face is followed is chosen for the drive stage; the motion stage has to know as well.
+    fn follow_alike(&self, params: &mut Map<String, Value>) {
+        if self.manifest("motion").is_none_or(|m| m.setting("follow").is_none()) {
+            return;
+        }
+        let chosen = params.get("drive").and_then(|p| p.get("follow")).cloned();
+        if chosen.is_none() && params.get("motion").is_none_or(|p| p.get("follow").is_none()) {
+            return;
+        }
+        if let Some(motion) = params.entry("motion").or_insert_with(|| Value::Object(Map::new())).as_object_mut() {
+            match chosen {
+                Some(value) => motion.insert("follow".into(), value),
+                None => motion.remove("follow"),
+            };
+        }
     }
 
     /// Replace the settings of one stage of an existing job.
@@ -762,6 +833,7 @@ impl Hub {
                 && let Some(settings) = j.params.get_mut(CUTS.0).and_then(Value::as_object_mut) {
                     settings.remove(CUTS.1);
                 }
+            self.follow_alike(&mut j.params);
         });
         Ok(())
     }
@@ -829,7 +901,8 @@ impl Hub {
             let kind = job.kind.clone();
             for (i, m) in self.manifests[start..].iter().enumerate().filter(|(_, m)| m.serves(&kind)) {
                 let step = |force: Option<(String, Value)>, pause: bool| Step { stage: m.name.clone(), force, pause };
-                match &m.pause {
+                let own = job.params.get(&m.name).and_then(Value::as_object).cloned().unwrap_or_default();
+                match m.pause.as_ref().filter(|p| p.applies(m, &own)) {
                     _ if !runs_in(job, m) => steps.push(step(None, false)), // switched off: nothing to look at
                     Some(p) if job.review && !(resume && i == 0) => {
                         steps.push(step(p.force(true), true));
@@ -1976,13 +2049,14 @@ mod tests {
         std::fs::remove_dir_all(stages.join("two")).unwrap();
         std::fs::remove_dir_all(stages.join("export")).unwrap();
         let input = |from: &str| format!("[[inputs]]\nkey = \"{from}\"\nfrom = \"{from}\"\noutput = \"mesh\"\n");
-        let drive = "[pause]\n[[settings]]\nkey = \"source\"\ntype = \"string\"\ndefault = \"off\"\nchoices = [\"off\", \"words\", \"video\"]\n\
+        let follow = "[[settings]]\nkey = \"follow\"\ntype = \"string\"\ndefault = \"film\"\nchoices = [\"film\", \"skeleton\", \"face\"]\n";
+        let drive = "[pause]\nwhen = \"follow=film\"\n[[settings]]\nkey = \"source\"\ntype = \"string\"\ndefault = \"off\"\nchoices = [\"off\", \"words\", \"video\"]\n\
                      [[settings]]\nkey = \"video\"\ntype = \"path\"\nrole = \"video\"\n";
         let photo = "[[settings]]\nkey = \"image\"\ntype = \"path\"\nrole = \"image\"\n[[settings]]\nkey = \"edits\"\ntype = \"string\"\n";
         for (order, (stage, top, rest)) in [
             ("finish", "", photo.to_string()),
-            ("drive", "switch = \"source\"\n", drive.to_string()),
-            ("motion", "with = \"drive.source\"\n", input("drive")),
+            ("drive", "switch = \"source\"\n", drive.to_string() + follow),
+            ("motion", "with = \"drive.source\"\n", input("drive") + follow),
             ("render", "reuse = true\n", input("finish") + &input("motion")),
             ("export", "reuse = true\n", input("finish") + &input("motion")),
         ]
@@ -2032,6 +2106,33 @@ mod tests {
         hub.resume(&id).unwrap();
         let job = until(&hub, &id, |j| j.status == Status::Failed).await;
         assert!(job.stages["motion"].error.as_ref().unwrap().contains("could not start"));
+        std::fs::remove_dir_all(&hub.root).unwrap();
+    }
+
+    /// Both stages have to agree on what is followed, and turned joints leave nothing to check.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn people_follow_a_skeleton() {
+        let hub = moving("bones", true);
+        let made = |params: Value| {
+            let (id, _) = hub.new_job_dir().unwrap();
+            hub.register(&id, "x", settings(params), &[], None, true);
+            id
+        };
+        let follows = |id: &str, stage: &str| hub.get(id).unwrap().params.get(stage).and_then(|p| p.get("follow")).and_then(Value::as_str).map(String::from);
+        let object = made(serde_json::json!({"splat": {"model": "reconviagen"}, "drive": {"source": "words"}}));
+        let still = made(serde_json::json!({"splat": {"model": "lhmpp"}}));
+        let asked = made(serde_json::json!({"splat": {"model": "lhmpp"}, "drive": {"source": "words", "follow": "film"}}));
+        let person = made(serde_json::json!({"splat": {"model": "lhmpp"}, "drive": {"source": "words"}}));
+        assert_eq!((follows(&object, "drive"), follows(&still, "drive"), follows(&still, "motion")), (None, None, None));
+        assert_eq!(follows(&asked, "motion").as_deref(), Some("film"));
+        let head = made(serde_json::json!({"splat": {"model": "uika"}, "drive": {"source": "words"}}));
+        assert_eq!((follows(&head, "drive").as_deref(), follows(&head, "motion").as_deref()), (Some("face"), Some("face")));
+        assert_eq!((follows(&person, "drive").as_deref(), follows(&person, "motion").as_deref()), (Some("skeleton"), Some("skeleton")));
+        hub.enqueue(&person, None, false).unwrap();
+        until(&hub, &person, |j| j.status == Status::Done).await; // although it was to stop for a look
+        hub.rerun(&person, "drive", &settings(serde_json::json!({"drive": {"source": "words"}}))).unwrap();
+        until(&hub, &person, |j| j.status == Status::Review).await;
+        assert_eq!(follows(&person, "motion"), None, "a film again, for both");
         std::fs::remove_dir_all(&hub.root).unwrap();
     }
 
@@ -2157,9 +2258,9 @@ mod tests {
         assert_eq!(start(&[video, splat]).kind, "import");
         // One that is added later gets a name of its own; one that no version uses goes.
         let add = || {
-            let (name, part) = hub.new_part(&alone.id).unwrap();
+            let (name, part) = hub.new_part(&alone.id, Upload::Video).unwrap();
             std::fs::write(part.join("input/video.mov"), "x").unwrap();
-            hub.keep_video(&alone.id, &name, &part.join("input/video.mov")).unwrap()
+            hub.keep_added(&alone.id, &name, &part.join("input/video.mov")).unwrap()
         };
         let dir = hub.root.join("jobs").join(&alone.id);
         let (a, b) = (add(), add());
@@ -2236,6 +2337,12 @@ mod tests {
         assert_eq!(sniff_video(b"GIF89a\x40\x01"), Some("gif"));
         assert_eq!(sniff_video(b"#EXTM3U\nhttp://x"), None);
         assert_eq!(sniff_video(b""), None);
+        assert_eq!(sniff_sound(b"RIFF\x24\0\0\0WAVEfmt "), Some("wav"));
+        assert_eq!(sniff_sound(b"\0\0\0\x20ftypM4A \0\0\0\0"), Some("m4a"));
+        assert_eq!((sniff_sound(b"ID3\x04"), sniff_sound(b"\xff\xfb\x90\x64"), sniff_sound(b"\xff\xd8\xff\xe0")), (Some("mp3"), Some("mp3"), None));
+        assert_eq!((sniff_sound(b"OggS\0"), sniff_sound(b"fLaC\0"), sniff_sound(b"GIF89a\x40\x01"), sniff_sound(b"")), (Some("ogg"), Some("flac"), None, None));
+        assert_eq!(Upload::Voice.target("x", b"OggS\0"), Some("input/voice.ogg".into()));
+        assert!(check_start(&[Upload::Image, Upload::Voice], false).is_err());
         assert_eq!(Upload::Video.target("../../x.sh", b"GIF89a\x40\x01"), Some("input/video.gif".into()));
     }
 

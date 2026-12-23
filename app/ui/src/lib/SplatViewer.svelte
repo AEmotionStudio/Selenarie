@@ -11,6 +11,7 @@
     url,
     about,
     motion = null,
+    sound = null,
     compare = null,
     edits = [],
     keys = [],
@@ -24,6 +25,8 @@
     about: About | null;
     /** The file that says how it moves. Cuts are made on the still splat, so do not hand over `onedits` as well. */
     motion?: string | null;
+    /** What is heard along with the movement, as long as it is. */
+    sound?: string | null;
     /** Another splat, shown to the right of this one. */
     compare?: { url: string; about: About | null } | null;
     /** What was removed by hand so far. */
@@ -183,7 +186,8 @@
         if (movement) {
           mover = own = new Mover(next, movement);
           length = lengthOf(movement);
-          running = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+          // Nothing begins to talk by itself.
+          running = !sound && !matchMedia("(prefers-reduced-motion: reduce)").matches;
         }
         mesh = next;
         scene.add(next);
@@ -330,10 +334,28 @@
     moment = seconds;
     mover?.show(seconds);
   }
+  // The sound leads: the movement is shown for the moment that is heard.
+  let voice = $state<HTMLAudioElement | null>(null);
+  const heard = $derived(!!sound && running && !playing);
+  $effect(() => {
+    if (!voice) return;
+    if (!heard) return voice.pause();
+    const own = voice;
+    own.currentTime = Math.min(untrack(() => moment), own.duration || Infinity);
+    // Without it the movement still runs: a browser may refuse, or the file may be gone.
+    own.play().catch(() => {});
+  });
   function goOn(seconds: number) {
+    if (voice && !voice.paused && !voice.ended && voice.currentTime > 0) return goTo(Math.min(voice.currentTime, length));
     const next = moment + seconds;
     if (next < length) goTo(next);
-    else if (again) goTo(next % length);
+    else if (again) {
+      goTo(next % length);
+      if (voice) {
+        voice.currentTime = moment;
+        voice.play().catch(() => {});
+      }
+    }
     else {
       goTo(length);
       running = false;
@@ -550,6 +572,7 @@
 
   {#if length}
     <div class="player">
+      {#if sound}<audio bind:this={voice} src={sound} preload="auto"></audio>{/if}
       <button type="button" disabled={playing} onclick={run}>{running ? "Pause" : "Play"}</button>
       <input type="range" min="0" max={length} step="any" value={moment} disabled={playing} aria-label="Moment" aria-valuetext={`${moment.toFixed(1)} seconds`}
         oninput={(e) => { running = false; goTo(+e.currentTarget.value); }} />

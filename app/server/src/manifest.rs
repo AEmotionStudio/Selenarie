@@ -57,9 +57,19 @@ pub struct Pause {
     /// Button that runs the stage again with a new seed, when that makes sense.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry: Option<String>,
+    /// `setting=value`: only with that there is something to look at; otherwise the job goes on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<String>,
 }
 
 impl Pause {
+    /// True when a run of stage `m` with these settings has something to show.
+    pub fn applies(&self, m: &Manifest, params: &Map<String, Value>) -> bool {
+        self.when.as_deref().and_then(|w| w.split_once('=')).is_none_or(|(key, only)| {
+            params.get(key).or_else(|| m.setting(key).and_then(|s| s.default.as_ref())).and_then(Value::as_str) == Some(only)
+        })
+    }
+
     /// The forced value for the part before (`true`) or after the pause.
     pub fn force(&self, before: bool) -> Option<(String, Value)> {
         let value = if before { &self.first } else { &self.rest };
@@ -295,6 +305,10 @@ impl Manifest {
                 _ => return Err("pause needs setting, first and rest together, or none of them".into()),
             }
         }
+        if let Some(when) = m.pause.as_ref().and_then(|p| p.when.as_deref())
+            && !when.split_once('=').is_some_and(|(key, _)| m.setting(key).is_some()) {
+                return Err("pause: when must be setting=value with a known setting".into());
+            }
         if m.reuse && m.pause.is_some() {
             return Err("a stage with a pause cannot have reuse: nothing would be left to wait for".into());
         }

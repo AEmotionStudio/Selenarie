@@ -269,14 +269,13 @@ impl<'a> Shelf<'a> {
             .collect()
     }
 
-    /// For the page: `setting=value` choices that cannot be used, and why.
+    /// For the page: `setting=value` choices that cannot be used (or several of them together, joined by ` + `), and why.
     pub fn unavailable(&self, m: &Manifest) -> BTreeMap<String, String> {
         let mut out = BTreeMap::new();
         for r in &m.requires {
             let Some(problem) = self.problem(r) else { continue };
             match &r.when {
-                Some(when) if !when.contains(" + ") => out.entry(when.clone()).or_insert(problem),
-                Some(_) => continue,
+                Some(when) => out.entry(when.clone()).or_insert(problem),
                 None => out.entry("enabled=true".into()).or_insert(problem),
             };
         }
@@ -284,8 +283,8 @@ impl<'a> Shelf<'a> {
             if let Some(r) = m.requires.iter().find(|r| r.when_value(&s.key).is_some())
                 && let Err(problem) = self.automatic(m, &s.key) {
                     // The choice that needs one of these models, or else the whole stage.
-                    let other = r.conditions().find(|(key, _)| *key != s.key).map(|(key, value)| format!("{key}={value}"));
-                    out.entry(other.unwrap_or_else(|| "enabled=true".into())).or_insert(problem);
+                    let other = r.conditions().filter(|(key, _)| *key != s.key).map(|(key, value)| format!("{key}={value}")).collect::<Vec<_>>().join(" + ");
+                    out.entry(if other.is_empty() { "enabled=true".into() } else { other }).or_insert(problem);
                 }
         }
         out
@@ -890,7 +889,7 @@ mod tests {
         let root = folder("where", &[]);
         let ask = |source: &str| Shelf::open(&root, &models).resolve(&stage, serde_json::json!({ "source": source }).as_object().unwrap());
         assert!(ask("video").is_ok() && ask("words").is_err());
-        assert_eq!(Shelf::open(&root, &models).unavailable(&stage).keys().collect::<Vec<_>>(), ["source=words"]);
+        assert_eq!(Shelf::open(&root, &models).unavailable(&stage).keys().collect::<Vec<_>>(), ["painter=open + source=words", "painter=sharp + source=words", "source=words"]);
         let _ = std::fs::remove_dir_all(&root);
     }
 

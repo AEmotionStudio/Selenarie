@@ -3,6 +3,9 @@
 ActionMeshV2 finds how 128 places on the splat move; stages/motion/rig.py ties every splat to them. The places
 are kept in the axes of the unfinished splat, so that a splat turned, sized or cut later follows the same
 movement without the long part being done again.
+
+A person made with LHM++ can follow a skeleton instead (skeleton.py): the drive stage then gives the turns of the joints.
+A head made with UIKA moves its face (face.py): the drive stage gives the expressions and the turn of the head.
 """
 
 from __future__ import annotations
@@ -17,12 +20,15 @@ import numpy as np
 
 STAGE_DIR = Path(__file__).resolve().parent
 sys.path[:0] = [str(STAGE_DIR.parent), str(STAGE_DIR)]
+import face  # noqa: E402
 import rig as rigs  # noqa: E402
+import skeleton  # noqa: E402
 import tracked  # noqa: E402
 from splatlib import SOLID, TO_WORLD, bounds, convert, not_as_spz, read_ply  # noqa: E402
 from stagelib import Stage  # noqa: E402
 
 GPU_MIB, MEMORY_MIB = 9500, 9000
+FACE_MIB = 2500
 SAME = 1e-4  # of the splat's size: two splats this close are the same one
 FEWEST_NODES = 64
 CODE = "faa3d3c0 1"  # of ActionMeshV2, and a number to raise when what is kept from a run changes
@@ -82,7 +88,8 @@ def box_of(rig: rigs.Rig, points: np.ndarray, opacity: np.ndarray) -> tuple[np.n
     some = some if len(some) >= 100 else np.arange(len(points))
     some = some[::max(1, len(some) // 50_000)]
     part = rigs.Rig(rig.turns, rig.shifts, rig.joints[some], rig.weights[some])
-    boxes = np.array([bounds(rigs.posed(part, points[some], t)[0] * TO_WORLD, opacity[some]) for t in range(len(rig.turns))])
+    frames = range(0, len(rig.turns), max(1, len(rig.turns) // 300))
+    boxes = np.array([bounds(rigs.posed(part, points[some], t)[0] * TO_WORLD, opacity[some]) for t in frames])
     low, high = boxes[:, 0].min(axis=0), boxes[:, 1].max(axis=0)
     return high - low, (low + high) / 2
 
@@ -101,12 +108,52 @@ def packed(files: list[Path], out: Path) -> None:
     part.replace(out)
 
 
+def by_moves(stage: Stage, drive: dict) -> None:
+    """A person or a head, whose joints or expressions the drive stage gave."""
+    follow = drive["metrics"]["follow"]
+    finish, made = stage.previous_result("finish"), stage.previous_result("splat")
+    known = made["outputs"].get(follow)
+    if not known:
+        raise SystemExit(f"motion: this splat has no {follow} to move; choose under How it moves what it follows, and run the job again from there")
+    about = json.loads(stage.job_path(finish["outputs"]["about"]).read_text())
+    stage.progress("tie", 0.1, "Hanging the splat on the skeleton" if follow == "skeleton" else "Tying the splat to the face")
+    splat, whole = read_ply(stage.job_path(finish["outputs"]["splat"])), read_ply(stage.job_path(made["outputs"]["splat"]))
+    in_file, opacity = np.stack([splat.column(c) for c in "xyz"], axis=1).astype(np.float64), splat.opacity()
+    to_today, fps = np.array(about["matrix"], dtype=np.float64).reshape(4, 4).T, float(drive["metrics"]["fps"])
+    with np.load(stage.job_path(known)) as file:
+        known = {**file, "points": np.stack([whole.column(c) for c in "xyz"], axis=1) * TO_WORLD}
+    with np.load(stage.job_path(drive["outputs"]["moves"])) as file:
+        clip = dict(file)
+    points = carried(in_file * TO_WORLD, np.linalg.inv(to_today))
+    if follow == "skeleton":
+        rig = skeleton.rig_for(known, clip, points, opacity, to_today, stage.params["place"] == "travels", fps)
+    else:
+        rig = face.rig_for(known, clip, points, to_today, device_with(FACE_MIB))
+    stage.progress("write", 0.7, "Writing the movement")
+    size, middle = box_of(rig, in_file, opacity)
+    out = stage.out_dir / "tracked.motion"
+    tracked.save(out, rig, fps, size, middle)
+    frames = len(rig.turns)
+    stage.finish({"tracked": stage.relative(out)}, {
+        "frames": frames, "fps": fps, "seconds": round((frames - 1) / fps, 2), "nodes": rig.turns.shape[1], "splats": len(splat),
+        "follow": follow, "warning": None, "size": [round(float(v), 5) for v in size]})
+
+
+def device_with(mib: int) -> str:
+    """The graphics card when so much of its memory is free; otherwise the work is done without it, which takes longer."""
+    import torch
+
+    return "cuda" if torch.cuda.is_available() and torch.cuda.mem_get_info()[0] >= mib * 2**20 else "cpu"
+
+
 def main() -> None:
     stage = Stage(STAGE_DIR)
     drive = stage.optional_result("drive")
     if drive is None:
         stage.finish({}, {"skipped": True})
         return
+    if "moves" in drive["outputs"]:
+        return by_moves(stage, drive)
     finish = stage.previous_result("finish")
     about = json.loads(stage.job_path(finish["outputs"]["about"]).read_text())
     source, frames, seed = stage.job_path(finish["outputs"]["splat"]), stage.job_path(drive["outputs"]["frames"]), int(stage.params["seed"])

@@ -1,5 +1,5 @@
 """Splat stage: a cut-out object -> a Gaussian splat (Idol or TripoSplat on the project's ComfyUI, LHM++ for people,
-or ReconViaGen for objects in several photos).
+UIKA for heads that can talk, or ReconViaGen for objects in several photos).
 
 The first two share one design and ComfyUI's own TripoSplat nodes. The picture is framed
 here and not by ComfyUI's node, which always frames closely: Idol wants more room.
@@ -14,6 +14,7 @@ from pathlib import Path
 
 STAGE_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(STAGE_DIR.parent))
+import facelib  # noqa: E402
 import headlib  # noqa: E402
 import peoplelib  # noqa: E402
 import reconlib  # noqa: E402
@@ -136,8 +137,8 @@ def views_of(stage: Stage) -> list[Path]:
     return [stage.job_path(view) for result in results for view in result["metrics"].get("views") or []]
 
 
-def all_shown(stage: Stage, cutout, shown, most: int) -> tuple[list, list]:
-    """The cut-outs of the one subject, and each framed for the model; these are also saved side by side."""
+def all_shown(stage: Stage, cutout, shown, most: int, plain=None) -> tuple[list, list]:
+    """The cut-outs of the one subject, and each framed for the model; these are also saved side by side, made ``plain`` if they need it."""
     from PIL import Image
 
     given = [cutout]
@@ -148,7 +149,7 @@ def all_shown(stage: Stage, cutout, shown, most: int) -> tuple[list, list]:
     if not pairs:
         raise SystemExit("splat: the cut-out is empty; there is nothing to make a splat of")
     given, pictures = map(list, zip(*pairs))
-    peoplelib.side_by_side(pictures).save(stage.out_dir / "seen.png")
+    peoplelib.side_by_side([plain(p) for p in pictures] if plain else pictures).save(stage.out_dir / "seen.png")
     return given, pictures
 
 
@@ -171,10 +172,24 @@ def person(stage: Stage, cutout) -> None:
     stage.require_free_gpu("load", needed_mib=peoplelib.NEEDS)
     out = stage.out_dir / "raw.ply"
     facts = peoplelib.make(stage, pictures, p["stance"], out, int(p["timeout_minutes"]))
-    taken = (stage.optional_result("cutout") or {"metrics": {}})["metrics"].get("taken_from")
-    warning = "The person stands in a pose of its own, not in that of the video, so it cannot follow this video well. Say the movement in words instead." if taken else None
-    stage.finish({"splat": stage.relative(out), "seen": stage.relative(stage.out_dir / "seen.png")},
-                 {"model": "lhmpp", "splats": len(read_ply(out)), "camera": {"yaw": 0.0, "pitch": 0.0}, "photos": len(pictures), **facts, "warning": warning})
+    stage.finish({"splat": stage.relative(out), "seen": stage.relative(stage.out_dir / "seen.png"), "skeleton": stage.relative(out.with_name("skeleton.npz"))},
+                 {"model": "lhmpp", "splats": len(read_ply(out)), "camera": {"yaw": 0.0, "pitch": 0.0}, "photos": len(pictures), **facts, "warning": None})
+
+
+def head(stage: Stage, cutout) -> None:
+    """UIKA: every photo is one more look at the same head."""
+    if facelib.shown(cutout) is None:
+        raise SystemExit(facelib.NO_FACE)
+    given = 1 + len(views_of(stage)[:facelib.MOST - 1])
+    _, pictures = all_shown(stage, cutout, facelib.shown, facelib.MOST, facelib.on_white)
+    stage.require_free_gpu("load", needed_mib=facelib.needs(len(pictures)))
+    out, missed = stage.out_dir / "raw.ply", given - len(pictures)
+    made, facts = facelib.make(stage, pictures, out, int(stage.params["timeout_minutes"]))
+    write_ply(out, made)
+    warning = missed and (f"No face was found in {missed} of the {given} photos, so {'it was' if missed == 1 else 'they were'} not used. "
+                          "Photos from the front to half from the side work.")
+    stage.finish({"splat": stage.relative(out), "seen": stage.relative(stage.out_dir / "seen.png"), "face": stage.relative(out.with_name("face.npz"))},
+                 {"model": "uika", "splats": len(made), "camera": {"yaw": 0.0, "pitch": 0.0}, "photos": len(pictures), **facts, "warning": warning or None})
 
 
 def main() -> None:
@@ -191,6 +206,8 @@ def main() -> None:
         raise SystemExit(NOT_CUT_OUT)
     if choice == "lhmpp":
         return person(stage, cutout)
+    if choice == "uika":
+        return head(stage, cutout)
     if choice == "reconviagen":
         return one_object(stage, cutout)
     title, unet, decoder = MODELS[choice]

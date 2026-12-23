@@ -16,6 +16,11 @@ key = "motion"
 from = "motion"
 output = "tracked"
 
+[[inputs]]
+key = "sound"
+from = "drive"
+output = "sound"
+
 [[outputs]]
 key = "spz"
 file = "splat.spz"

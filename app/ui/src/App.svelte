@@ -5,6 +5,7 @@
     createJob,
     fileUrl,
     fitting,
+    stops,
     formatBytes,
     getDisk,
     getDownload,
@@ -24,6 +25,7 @@
     type Manifest,
     type ModelList,
     FEWEST_OF_PLACE,
+    HEADS,
     MOST_OF_PLACE,
     MOST_PHOTOS,
     PEOPLE,
@@ -71,9 +73,14 @@
   const canMove = $derived(stages.some((m) => m.name === "drive"));
   // What the server will set for a job from a video; the form and the check box go by it.
   const FROM_VIDEO: Params = { cutout: { image: "input/video.mp4" }, drive: { source: "video", video: "input/video.mp4" } };
-  // People have a model of their own, which takes several photos of the same person.
-  const canPeople = $derived(!!stages.find((m) => m.name === "splat")?.settings.find((s) => s.key === "model")?.choices?.includes(PEOPLE));
-  const asPerson = $derived(canPeople && (source === "photos" || source === "text") && params.splat?.model === PEOPLE);
+  const PERSON_FROM_VIDEO: Params = { ...FROM_VIDEO, drive: { ...FROM_VIDEO.drive, follow: "skeleton" } };
+  const HEAD_FROM_VIDEO: Params = { ...FROM_VIDEO, drive: { ...FROM_VIDEO.drive, follow: "face" } };
+  // People have a model of their own, and so have heads that talk. Both take several photos of the same person.
+  const splatModels = $derived(stages.find((m) => m.name === "splat")?.settings.find((s) => s.key === "model")?.choices ?? []);
+  const canPeople = $derived(splatModels.includes(PEOPLE));
+  const canHeads = $derived(splatModels.includes(HEADS));
+  const asPerson = $derived(canPeople && source !== "splat" && params.splat?.model === PEOPLE);
+  const asHead = $derived(canHeads && source !== "splat" && params.splat?.model === HEADS);
   // A place is made from many photos, or from a video of walking through it.
   let place = $state(false);
   const ONE_PHOTO = [["as it is", "As it is"], ["all around", "All around"], ["walk ahead", "Walk ahead"]] as const;
@@ -81,29 +88,30 @@
   const canPlace = $derived(stages.some((m) => m.name === "place"));
   const asPlace = $derived(canPlace && place && (source === "photos" || source === "video"));
   function choosePlace(on: boolean) {
-    if (on && asPerson) choosePerson(false);
+    if (on && (asPerson || asHead)) chooseModel(null);
     place = on;
     // A room is filmed from inside, not from around it.
     const { move, seconds, shape, ...rest } = params.render ?? {};
     if (on) params = { ...params, render: { ...params.render, move: "walk", seconds: 12, shape: "wide" } };
     else if (move === "walk") params = { ...params, render: rest };
   }
-  function choosePerson(person: boolean) {
+  /** For a person or a head; with null the usual model for things. */
+  function chooseModel(model: typeof PEOPLE | typeof HEADS | null) {
     if (place) choosePlace(false);
     const { model: _, ...rest } = params.splat ?? {};
-    params = { ...params, splat: person ? { ...rest, model: PEOPLE } : rest };
-    drawSides(person);
+    params = { ...params, splat: model ? { ...rest, model } : rest };
+    drawSides(model === PEOPLE);
   }
   // Several photos of an object are one splat each, or together one splat of it.
   let together = $state(false);
-  const canSides = $derived(!!stages.find((m) => m.name === "splat")?.settings.find((s) => s.key === "model")?.choices?.includes(SIDES));
-  const severalObjects = $derived(canSides && source === "photos" && !asPerson && !asPlace && photos.length > 1);
+  const canSides = $derived(splatModels.includes(SIDES));
+  const severalObjects = $derived(canSides && source === "photos" && !asPerson && !asHead && !asPlace && photos.length > 1);
   const asSides = $derived(severalObjects && together);
   const most = $derived(asPlace ? MOST_OF_PLACE : MOST_PHOTOS);
-  const tooMany = $derived((asPerson || asSides || asPlace) && source === "photos" && photos.length > most);
+  const tooMany = $derived((asPerson || asHead || asSides || asPlace) && source === "photos" && photos.length > most);
   // From one photo, the sides it does not show can be drawn first.
   const turnaround = $derived(stages.find((m) => m.name === "turnaround"));
-  const mayDraw = $derived(asPerson && !!turnaround && photos.length < 2);
+  const mayDraw = $derived(asPerson && !!turnaround && (source === "video" || photos.length < 2));
   const drawing = $derived(!!turnaround && runs(turnaround, params));
   function drawSides(on: boolean) {
     const { sides: _, ...rest } = params.turnaround ?? {};
@@ -115,11 +123,13 @@
     const { turnaround: _, ...rest } = params;
     return rest;
   });
-  const given = $derived<Params>(asPlace ? { place: source === "video" ? { walk: "input/walk.mp4" } : { photos: "input/photos", from: photos.length === 1 ? "one" : "many" } } : source === "video" ? FROM_VIDEO : asSides ? { splat: { model: SIDES } } : {});
+  const given = $derived<Params>(asPlace ? { place: source === "video" ? { walk: "input/walk.mp4" } : { photos: "input/photos", from: photos.length === 1 ? "one" : "many" } } : source === "video" ? (asHead ? HEAD_FROM_VIDEO : asPerson ? PERSON_FROM_VIDEO : FROM_VIDEO) : asSides ? { splat: { model: SIDES } } : {});
   const kind = $derived(source === "splat" ? "import" : asPlace ? "place" : "object");
   const serving = $derived(stages.filter((m) => !m.kinds?.length || m.kinds.includes(kind)));
   // The check box names the first place the job will stop: the drawn picture only for a description.
-  const pauseLabel = $derived(serving.find((m) => m.pause && (m.name === "concept" ? source === "text" : runs(m, laidOver(asked, given))))?.pause?.label ?? null);
+  const pauseLabel = $derived(serving.find((m) => stops(m, laidOver(asked, given)) && (m.name === "concept" ? source === "text" : runs(m, laidOver(asked, given))))?.pause?.label ?? null);
+  // What is usual for a head: the camera stays in front of it, and all of a short video is followed.
+  const HEAD_WAY: Params = { render: { move: "swing" }, drive: { seconds: 20 } };
   // The picture stage's switch and description are set by the server from the job; its other settings only matter for a description.
   // A still splat has no settings for moving: that comes when it is finished.
   const settingStages = $derived(
@@ -127,6 +137,8 @@
       ? serving.map((m) => (m.name === "concept" ? { ...m, settings: m.settings.filter((s) => s.key !== "enabled" && s.key !== "prompt") } : m))
       : serving.filter((m) => m.name !== "concept")
     ).filter((m) => m.name !== "turnaround" || mayDraw
+    ).map((m) => (m.name === "drive" ? { ...m, settings: m.settings.filter((s) => s.key !== "follow") } : m)
+    ).map((m) => (asHead ? { ...m, settings: m.settings.map((s) => (HEAD_WAY[m.name]?.[s.key] !== undefined ? { ...s, default: HEAD_WAY[m.name][s.key] } : s)) } : m)
     ).map((m) => (asSides && m.name === "splat" ? { ...m, settings: m.settings.filter((s) => s.key !== "model") } : m)
     ).flatMap((m) => ((m.switch || m.with) && !runs(m, laidOver(params, given)) ? [] : [fitting(m, laidOver(params, given))])),
   );
@@ -142,7 +154,7 @@
   // What the selected job can show, the most finished first. What each file is, its stage.toml says.
   const available = $derived.by(() => {
     if (!selected) return [];
-    const found: { key: string; label: string; file: string; kind: "splat" | "video" | "image"; tip: string; old: boolean; made: number; motion?: string }[] = [];
+    const found: { key: string; label: string; file: string; kind: "splat" | "video" | "image"; tip: string; old: boolean; made: number; motion?: string; sound?: string }[] = [];
     for (const m of [...stages].reverse()) {
       for (const o of m.outputs) {
         if (o.kind !== "splat" && o.kind !== "motion" && o.kind !== "video" && o.kind !== "image") continue;
@@ -157,16 +169,19 @@
           file = `previous/${before}`;
         }
         let made = (old ? selected.previous : selected)?.stages[m.name]?.started ?? 0;
-        let motion: string | undefined;
+        let motion: string | undefined, sound: string | undefined;
         if (o.kind === "motion") {
           // A movement is shown on the splat it was made for: the one set aside with it, or else the one still in place.
           const before = old ? selected.previous?.stages.finish?.outputs.splat : undefined;
           const splat = before ? `previous/${before}` : finishedFile(selected, "finish", "splat");
           if (!splat) continue;
           [motion, file] = [file, splat];
+          // What is said along with it.
+          const said = old ? selected.previous?.stages.drive?.outputs.sound : finishedFile(selected, "drive", "sound");
+          if (said) sound = old ? `previous/${said}` : said;
           made = Math.max(made, (before ? selected.previous : selected)?.stages.finish?.started ?? 0);
         }
-        found.push({ key: `${m.name}.${o.key}`, label: `${o.label ?? o.key}${old ? " (before)" : ""}`, file, kind: o.kind === "motion" ? "splat" : o.kind, tip: o.description ?? "", old, made, motion });
+        found.push({ key: `${m.name}.${o.key}`, label: `${o.label ?? o.key}${old ? " (before)" : ""}`, file, kind: o.kind === "motion" ? "splat" : o.kind, tip: o.description ?? "", old, made, motion, sound });
       }
     }
     // One that a stage made is among its pictures already.
@@ -179,6 +194,8 @@
   const waiting = $derived(selected?.stages.drive?.status === "review" ? "drive.video" : null);
   const shown = $derived(available.find((c) => c.key === pick) ?? available.find((c) => c.key === waiting) ?? available[0] ?? null);
   const shownUrl = $derived(selected && shown ? fileUrl(selected.id, shown.file) : null);
+  // A film with sound waits for the user to start it.
+  const talks = $derived(shown?.key === "render.video" && !!selected && !!finishedFile(selected, "drive", "sound"));
   // The same address is another file after a rerun.
   const version = $derived(`?v=${shown?.made ?? 0}`);
 
@@ -201,15 +218,15 @@
     return answer.ok ? answer.json() : null;
   }
   // The splat on screen with its description, loaded together so that they always belong to each other.
-  let onScreen = $state.raw<{ url: string; about: About | null; motion: string | null } | null>(null);
+  let onScreen = $state.raw<{ url: string; about: About | null; motion: string | null; sound: string | null } | null>(null);
   // A text, so that news about a job that changes nothing here does not load it again.
-  const wanted = $derived(selected && shown?.kind === "splat" ? JSON.stringify([selected.id, shown.file, shownUrl + version, shown.motion ? fileUrl(selected.id, shown.motion) + version : ""]) : "");
+  const wanted = $derived(selected && shown?.kind === "splat" ? JSON.stringify([selected.id, shown.file, shownUrl + version, shown.motion ? fileUrl(selected.id, shown.motion) + version : "", shown.sound ? fileUrl(selected.id, shown.sound) + version : ""]) : "");
   $effect(() => {
     if (!wanted) return void (onScreen = null);
-    const [job, file, full, motion]: string[] = JSON.parse(wanted);
+    const [job, file, full, motion, sound]: string[] = JSON.parse(wanted);
     let stopped = false;
     readAbout(job, file).catch(() => null).then((about) => {
-      if (!stopped) onScreen = { url: full, about, motion: motion || null };
+      if (!stopped) onScreen = { url: full, about, motion: motion || null, sound: sound || null };
     });
     return () => (stopped = true);
   });
@@ -405,7 +422,7 @@
         photos = [];
         return;
       }
-      if (asPerson || asSides) {
+      if (asPerson || asHead || asSides) {
         const [image, ...views] = batch;
         const job = await createJob({ image, views, name: image.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Untitled", params: laidOver(asked, given), review });
         upsert(job);
@@ -445,7 +462,7 @@
         source === "splat" && splatFile
           ? await createJob({ splat: splatFile, name: splatFile.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Untitled", params })
           : source === "video" && videoFile
-            ? await createJob({ ...(asPlace ? { walk: videoFile } : { video: videoFile }), name: videoFile.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Untitled", params, review: review && !asPlace })
+            ? await createJob({ ...(asPlace ? { walk: videoFile } : { video: videoFile }), name: videoFile.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Untitled", params: asHead ? laidOver(params, { drive: { ...HEAD_WAY.drive, ...params.drive } }) : params, review: review && !asPlace })
             : await createJob({ prompt: prompt.trim(), name: "", params: asked, review });
       upsert(job);
       selectedId = job.id;
@@ -526,31 +543,28 @@
       <div class="group source" role="group" aria-label="Start from">
         <button type="button" class:on={source === "photos"} onclick={() => (source = "photos")}>Photos</button>
         <button type="button" class:on={source === "text"} onclick={() => (source = "text")}>Words</button>
-        {#if canMove}<button type="button" class:on={source === "video"} onclick={() => {
-          // The people model has a pose of its own, and could not follow the video.
-          if (asPerson) choosePerson(false);
-          source = "video";
-        }}>Video</button>{/if}
+        {#if canMove}<button type="button" class:on={source === "video"} onclick={() => (source = "video")}>Video</button>{/if}
         <button type="button" class:on={source === "splat"} onclick={() => (source = "splat")}>Splat</button>
       </div>
     {/if}
 
-    {#if (canPeople && (source === "photos" || source === "text")) || (canPlace && source === "video")}
+    {#if ((canPeople || canHeads) && source !== "splat") || (canPlace && source === "video")}
       <div class="group source" role="group" aria-label="What it is">
-        <button type="button" class:on={!asPerson && !asPlace} aria-pressed={!asPerson && !asPlace} onclick={() => choosePerson(false)}>{source === "video" ? "Something that moves" : "Object or animal"}</button>
-        {#if canPeople && source !== "video"}<button type="button" class:on={asPerson} aria-pressed={asPerson} onclick={() => choosePerson(true)}>Person</button>{/if}
+        <button type="button" class:on={!asPerson && !asHead && !asPlace} aria-pressed={!asPerson && !asHead && !asPlace} title={source === "video" ? "Anything that moves" : "Any thing or animal"} onclick={() => chooseModel(null)}>Object</button>
+        {#if canPeople}<button type="button" class:on={asPerson} aria-pressed={asPerson} onclick={() => chooseModel(PEOPLE)}>Person</button>{/if}
+        {#if canHeads}<button type="button" class:on={asHead} aria-pressed={asHead} title="A head that can talk" onclick={() => chooseModel(HEADS)}>Head</button>{/if}
         {#if canPlace && source !== "text"}<button type="button" class:on={asPlace} aria-pressed={asPlace} onclick={() => choosePlace(true)}>Place</button>{/if}
       </div>
     {/if}
 
     {#if source === "text"}
       <label class="describe">
-        <span>{asPerson ? "Describe the person" : "Describe the object"}</span>
+        <span>{asPerson ? "Describe the person" : asHead ? "Describe the head" : "Describe the object"}</span>
         <textarea
           bind:value={prompt}
           rows="4"
           maxlength="2000"
-          placeholder="A bronze knight with a round shield and a red cape"
+          placeholder={asHead ? "Portrait of an old sailor with a grey beard, facing the camera" : "A bronze knight with a round shield and a red cape"}
           onkeydown={(e) => {
             if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && ready && !sending) start();
           }}
@@ -601,6 +615,8 @@
         <span>or click to choose. MP4, MOV, WebM or GIF, up to 1 GB.</span>
       </label>
       {#if asPlace}<p class="tip">Film in one take, without cuts. Walk slowly through the place with the camera level, and look at everything from more than one spot. Move sideways; do not only turn where you stand. One to three minutes are plenty.</p>
+      {:else if asHead}<p class="tip">The head is made from the first frame, then it does what the face in the video does, and says what is said. One face, large in the picture, facing the camera at the start. For a better likeness make the head from photos, and choose the video afterwards under Make it move.</p>
+      {:else if asPerson}<p class="tip">The person is made from the first frame, then moves as in the video. Show the whole body, facing the camera at the start. Clothes and hair go along stiffly. For a sharper likeness make the person from photos, and choose the video afterwards under Make it move.</p>
       {:else}<p class="tip">The splat is made from the first frame, then it moves as in the video. Best results: one whole object, in sight all the time, and a camera that stands still.</p>{/if}
       {#if videoFile}
         <figure class="chosen">
@@ -637,7 +653,7 @@
         }}
       />
       <strong>Drop photos here</strong>
-      <span>or click to choose. {asPlace ? `One photo, or ${FEWEST_OF_PLACE} to ${MOST_OF_PLACE} of the same place; 50 to 150 are best.` : asPerson ? `Up to ${MOST_PHOTOS} photos of the same person.` : canSides ? "One photo is enough; several can show one object from all sides." : "Each photo becomes one splat."}</span>
+      <span>or click to choose. {asPlace ? `One photo, or ${FEWEST_OF_PLACE} to ${MOST_OF_PLACE} of the same place; 50 to 150 are best.` : asPerson || asHead ? `Up to ${MOST_PHOTOS} photos of the same person.` : canSides ? "One photo is enough; several can show one object from all sides." : "Each photo becomes one splat."}</span>
     </label>
     {#if asPlace}
       {#if photos.length === 1}
@@ -649,6 +665,8 @@
         <p class="tip">{onePhoto === "as it is" ? "You get what the photo shows, with its depth: good for a small camera move, with holes when you go further." : onePhoto === "all around" ? "Everything beside and behind the photo is made up to fit it, so that you can turn all the way round. Another seed makes up another place." : "The way ahead is made up as you walk into the photo. Another seed makes up another place."} To have a place as it really is, add more photos.</p>
       {:else}<p class="tip">Move through the place and take a photo every step or two, so that each shows at least half of what the one before shows. Move sideways; do not only turn where you stand. Keep the zoom and the light as they are, and let nothing move. Bare walls and mirrors are hard.</p>{/if}
       {#if photos.length > 1 && photos.length < FEWEST_OF_PLACE}<p class="tip">{photos.length} so far; at least {FEWEST_OF_PLACE} are needed.</p>{/if}
+    {:else if asHead}
+      <p class="tip">A head that can talk: when it is made, choose Make it move and give it words, a voice or a video of a face. One photo from the front is enough; a few more from both sides give a better likeness. The eyes, nose and mouth have to be in sight in every photo. Everything below the shoulders is left out.</p>
     {:else if asPerson}
       <p class="tip">One photo is enough. If you have more from other sides, in the same clothes, add them: real ones are better than drawn ones. The pose does not matter: the person is stood up straight. For people and human-like characters; animals turn out human.</p>
     {:else if asSides}
@@ -722,9 +740,9 @@
           bind:value={presetName}
           onchange={() => {
             // A preset replaces whatever was changed by hand; it can be adjusted afterwards.
-            const person = asPerson;
+            const model = asPerson ? PEOPLE : asHead ? HEADS : null;
             params = structuredClone($state.snapshot(preset?.settings ?? {})) as Params;
-            if (person) choosePerson(true);
+            if (model) chooseModel(model);
           }}
         >
           <option value="">Standard</option>
@@ -741,7 +759,7 @@
     <div class="go">
     {#if cannot}<p class="problem">{cannot} cannot run yet; the notice above says why.</p>{/if}
     <button type="button" class="primary start" disabled={!ready || sending || !!cannot} onclick={start}>
-      {sending ? "Sending…" : source === "photos" && !asPerson && !asSides && !asPlace && photos.length > 1 ? `Make ${photos.length} splats` : source === "splat" ? "Open splat" : asPlace ? "Make place" : source === "video" ? "Make moving splat" : "Make splat"}
+      {sending ? "Sending…" : source === "photos" && !asPerson && !asHead && !asSides && !asPlace && photos.length > 1 ? `Make ${photos.length} splats` : source === "splat" ? "Open splat" : asPlace ? "Make place" : source === "video" ? (asHead ? "Make talking head" : "Make moving splat") : "Make splat"}
     </button>
     {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
     </div>
@@ -775,6 +793,7 @@
             url={onScreen.url}
             about={onScreen.about}
             motion={onScreen.motion}
+            sound={onScreen.sound}
             compare={beside}
             edits={readList<Edit>(selected?.params.finish?.edits)}
             keys={readList<CameraKey>(selected?.params.render?.keys)}
@@ -797,7 +816,7 @@
         {/if}
       {:else if shown?.kind === "video" && shownUrl}
         <!-- svelte-ignore a11y_media_has_caption -->
-        <div class="picture checker">{#key shownUrl + version}<video src={shownUrl + version} controls loop autoplay muted playsinline></video>{/key}</div>
+        <div class="picture checker">{#key shownUrl + version}<video src={shownUrl + version} controls loop autoplay={!talks} muted={!talks} playsinline></video>{/key}</div>
         {#if shown.file.endsWith(".mov")}<p class="tip over">ProRes is made for editing programs; most browsers cannot play it. Download it below.</p>{/if}
       {:else if shown && shownUrl}
         <div class="picture checker"><img src={shownUrl + version} alt={shown.label} /></div>

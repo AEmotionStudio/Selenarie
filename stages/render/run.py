@@ -155,7 +155,8 @@ def film_moving(plan: dict, folder: Path) -> None:
         raise SystemExit("render: filming failed: " + lines[0].split("Error:", 1)[-1].strip())
 
 
-def encode(folder: Path, fps: int, kind: str, clear: bool, out: Path) -> None:
+def encode(folder: Path, fps: int, kind: str, clear: bool, out: Path, seconds: float, sound: Path | None = None, every: float = 0.0) -> None:
+    """``sound``: what is heard, again from its start ``every`` so many seconds (0: once)."""
     codecs = {
         "mp4": ["-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p", "-movflags", "+faststart"],
         "webm": ["-c:v", "libvpx-vp9", "-crf", "24", "-b:v", "0", "-row-mt", "1", "-deadline", "good", "-cpu-used", "4", "-pix_fmt", "yuva420p" if clear else "yuv420p"],
@@ -163,7 +164,14 @@ def encode(folder: Path, fps: int, kind: str, clear: bool, out: Path) -> None:
     }
     # Say which colours these are, or players guess and dark tones shift.
     tags = ["-vf", "scale=out_color_matrix=bt709:out_range=tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
-    done = subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", str(fps), "-i", str(folder / "frame.%04d.webp"), *tags, *codecs[kind], str(out)],
+    heard = {"mp4": ["-c:a", "aac", "-b:a", "192k"], "webm": ["-c:a", "libopus", "-b:a", "160k"], "prores": ["-c:a", "pcm_s16le"]}
+    given, mixed = [], []
+    if sound:
+        # Exactly as long as the movement, so that both start over together.
+        again = f",apad=whole_dur={every:.6f},atrim=0:{every:.6f},aloop=-1:{round(every * 48000)}" if every else ",apad"
+        given = ["-i", str(sound)]
+        mixed = ["-map", "0:v", "-map", "[a]", "-filter_complex", f"[1:a]aresample=48000{again}[a]", *heard[kind], "-t", f"{seconds:.6f}"]
+    done = subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", str(fps), "-i", str(folder / "frame.%04d.webp"), *given, *tags, *codecs[kind], *mixed, str(out)],
                           capture_output=True, text=True)
     if done.returncode:
         raise SystemExit(f"render: ffmpeg could not make the video: {done.stderr.strip()[-300:]}")
@@ -184,6 +192,7 @@ def main() -> None:
     warning = None
     if back is None and p["format"] == "mp4":
         back, warning = (0.0, 0.0, 0.0), "An MP4 cannot be transparent, so the background is black. Choose webm, prores or png for a transparent one."
+    sound = None
     moving = stage.optional_result("motion") if p["version"] != "still" else None
     if moving:
         import movelib
@@ -192,6 +201,11 @@ def main() -> None:
         if remade and not stage.job_path(remade).is_file():
             remade = None  # deleted by Free space
         about = movelib.load(movement)[1]  # its size and middle leave room for the whole movement
+        said = (stage.optional_result("drive") or {"outputs": {}})["outputs"].get("sound")
+        if said:
+            sound = stage.job_path(said)
+            if p["again"] == "back and forth":
+                p = {**p, "again": "start over"}  # speech backwards is no speech
         if p["again"] != "stop at the end":
             p = {**p, "seconds": movelib.whole(p["seconds"], movelib.period(about["frames"], about["fps"], p["again"]))}
         if p["version"] == "re-made" and not remade:
@@ -245,11 +259,12 @@ def main() -> None:
     else:
         stage.progress("encode", 0.85, "Making the video")
         out = stage.out_dir / f"video.{ENDINGS[p['format']]}"
-        encode(folder, int(p["fps"]), p["format"], back is None, out)
+        every = movelib.period(about["frames"], about["fps"], p["again"]) if sound and p["again"] == "start over" else 0.0
+        encode(folder, int(p["fps"]), p["format"], back is None, out, len(track) / int(p["fps"]), sound, every)
         outputs["video"] = stage.relative(out)
     outputs["poster"] = stage.relative(poster)
     shutil.rmtree(folder)
-    stage.finish(outputs, {"frames": len(track), "size": [width, height], "transparent": back is None, "warning": warning})
+    stage.finish(outputs, {"frames": len(track), "size": [width, height], "transparent": back is None, "warning": warning, **({"sound": True} if sound and p["format"] != "png" else {})})
 
 
 if __name__ == "__main__":

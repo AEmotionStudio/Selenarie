@@ -2,6 +2,10 @@
 
 From words, Wan 2.2 continues a picture of the finished splat, taken from where the photo was taken.
 Otherwise it is a video of the user's, which has to start in the pose of the splat.
+A person made with LHM++ can follow a skeleton instead. Then only the turns of the joints are written: Kimodo makes them
+from words, GEM-X reads them from a video. Both run in stages/body, in an environment of their own.
+A head made with UIKA talks: stages/face finds how the face moves from words, which it speaks, from a recording of a
+voice, or from a video of a face.
 
 Runs in ComfyUI's environment (`.venv` is a link to it).
 """
@@ -9,6 +13,7 @@ Runs in ComfyUI's environment (`.venv` is a link to it).
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -33,6 +38,18 @@ GREY = 0.75
 KEPT_SIDE = 720  # the motion model looks at 224 pixels
 CUT_FROM = {"words": 0.8, "video": 0.05}  # how far the stage is when the cutting begins
 EMPTY = 0.002  # a subject covering less of the picture than this was not found
+
+
+BODY = STAGE_DIR.parent / "body"
+JOINT_FPS = 30  # of both skeleton models
+LONGEST = {"words": 10.0, "video": 20.0}  # seconds
+SKELETON_NEEDS = {"words": 3000, "video": 7000}  # MiB on the graphics card
+
+
+FACE = STAGE_DIR.parent / "face"
+FACE_NEEDS = 1500  # MiB, for a voice; a face in a video is read without the card
+SPOKEN_MOST = 90.0  # seconds; about 1400 letters
+QUIET = -70.0  # decibels: what is no louder than this all along holds no voice
 
 
 class FirstPart:
@@ -194,6 +211,166 @@ def from_video(stage: Stage, work: Path) -> tuple[list[Path], dict]:
     return found, {"source": "video", "model": None, "fps": fps, "start": start, "key": stage.key_of(video, start, seconds, fps)}
 
 
+def helped(stage: Stage, home: Path, command: list[str], done: str, wanted: Path) -> dict:
+    """Runs a program of ``home`` in its environment, passing on its progress. Returns what it told about itself."""
+    log, facts = stage.out_dir / f"{home.name}.log", {}
+    with open(log, "w", buffering=1) as fh:
+        run = subprocess.Popen([str(home / ".venv/bin/python"), str(home / command[0]), *command[1:]], stdout=subprocess.PIPE, stderr=fh, text=True)
+        try:
+            for line in run.stdout:
+                fh.write(line)
+                told = json.loads(line) if line.startswith("{") else {}
+                if "share" in told:
+                    stage.progress(home.name, told["share"], told["message"])
+                elif told.get("done") == 0:
+                    stage.progress(home.name, 0.4, "Making the movement")
+                facts["gpu_peak_mib"] = told.get("peak_mib", facts.get("gpu_peak_mib"))
+                facts["missed"] = told.get("missed", facts.get("missed"))
+            failed = run.wait()
+        finally:
+            if run.poll() is None:
+                run.kill()
+                run.wait()
+    if failed or not wanted.is_file():
+        text = log.read_text(errors="replace")
+        if "OutOfMemoryError" in text:
+            raise SystemExit("drive: the graphics card ran out of memory. Close other programs that use it.")
+        if "No person track" in text:
+            raise SystemExit("drive: no person was found in the video. The whole body has to be in view; try another part of it")
+        said = [line for line in text.splitlines() if line.strip() and not line.startswith("{")] or ["no reason given"]
+        raise SystemExit(f"drive: the movement could not be {done}: {said[-1][:300]}; see {log.name}")
+    return {k: v for k, v in facts.items() if v is not None}
+
+
+def ffmpeg(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-y", *args], capture_output=True, text=True, errors="replace")
+
+
+def sound_of(file: Path, start: float, seconds: float, out: Path) -> float | None:
+    """The sound of a recording or a video as M4A. Returns how loud it is at its loudest, or None when there is none."""
+    done = ffmpeg("-ss", f"{start:g}", "-t", f"{seconds:g}", "-i", str(file), "-vn", "-map", "0:a:0", "-af", "volumedetect", "-c:a", "aac", "-b:a", "160k",
+                  "-movflags", "+faststart", str(out))
+    found = re.search(r"max_volume: (-?[\d.]+|-inf) dB", done.stderr)
+    if done.returncode or not found or not out.is_file():
+        out.unlink(missing_ok=True)
+        return None
+    return float(found[1])
+
+
+def by_face(stage: Stage, work: Path) -> None:
+    """How a face moves and what it says, from words, a recording or a video of anyone's face."""
+    p, source = stage.params, stage.params["source"]
+    if not (stage.optional_result("splat") or {"outputs": {}})["outputs"].get("face"):
+        raise SystemExit("drive: this splat has no face that can move. Only a head made with UIKA has one")
+    warning, moves, sound, loudest = None, stage.out_dir / "moves.npz", stage.out_dir / "sound.m4a", work / "sound.m4a"
+    ask = {"kind": source, "out": str(work), "seed": int(p["seed"])}
+    if source == "words":
+        words = (p["words"] or "").strip()
+        if not words:
+            raise SystemExit("drive: write what the head should say, or choose a recording or a video of yours")
+        key = stage.key_of("face", source, words, p["speaker"], ask["seed"])
+        ask |= {"words": words, "speaker": p["speaker"]}
+    else:
+        if not p[source]:
+            raise SystemExit(f"drive: choose a {'recording' if source == 'voice' else 'video'} first")
+        file = stage.job_path(p[source])
+        if not file.is_file():
+            raise SystemExit(f"drive: {source} not found: {file}")
+        cutout = stage.optional_result("cutout")
+        start = start_of(p, cutout and cutout["metrics"].get("taken_from")) if source == "video" else float(p["start"])
+        seconds = min(float(p["seconds"]), LONGEST["video"]) if source == "video" else SPOKEN_MOST
+        key = stage.key_of("face", source, file, start, seconds, ask["seed"])
+    kept = [stage.earlier(name, key) for name in ("moves.npz", "sound.m4a")]
+    reused = kept[0] is not None and (source == "video" or kept[1] is not None)  # a video can be silent
+    facts = {"source": source, "follow": "face", "fps": JOINT_FPS}
+    if not reused:
+        stage.forget("moves.npz")
+        stage.forget("sound.m4a")
+        for old in (moves, sound):
+            old.unlink(missing_ok=True)
+        if source != "video":
+            stage.require_free_memory("face", 5000)
+            stage.require_free_gpu("face", FACE_NEEDS)
+        stage.progress("face", 0.02, {"words": "Loading the voice", "voice": "Listening to the recording", "video": "Reading the video"}[source])
+        if source == "voice":
+            level = sound_of(file, start, seconds, loudest)
+            if level is None or level < QUIET:
+                raise SystemExit("drive: there is no sound in this recording" + (" from there on. Start earlier" if start else ""))
+            ask["sound"] = str(work / "voice.wav")
+            # Quiet recordings are made louder for the model that listens; the film keeps them as they are.
+            if ffmpeg("-i", str(loudest), "-ac", "1", "-ar", "16000", "-af", f"volume={min(-level, 30):.1f}dB", ask["sound"]).returncode:
+                raise SystemExit("drive: the recording could not be read")
+        elif source == "video":
+            if len(frames_of(file, work / "video", "drive", start, JOINT_FPS, round(seconds * JOINT_FPS))) < FEWEST:
+                raise SystemExit("drive: too little of the video is left from there on. Start earlier")
+            ask["frames"] = str(work / "video")
+            sound_of(file, start, seconds, loudest)
+        (work / "request.json").write_text(json.dumps(ask))
+        facts |= helped(stage, FACE, ["moves.py", str(work / "request.json")], "made" if source == "words" else "read", work / "moves.npz")
+        if source == "words":
+            sound_of(work / "spoken.wav", 0, 600, loudest)
+        for made, name in ((work / "moves.npz", moves), (loudest, sound)):
+            if made.is_file():
+                shutil.move(made, name)
+                stage.keep(name.name, key)
+        if source == "voice":
+            whole = ffmpeg("-i", str(file)).stderr
+            length = re.search(r"Duration: (\d+):(\d+):([\d.]+)", whole)
+            if length and int(length[1]) * 3600 + int(length[2]) * 60 + float(length[3]) - start > SPOKEN_MOST + 0.5:
+                warning = f"The recording is longer than {SPOKEN_MOST:.0f} seconds; what comes after that was left out."
+    with np.load(moves) as file:
+        count = len(file["values"])
+    if facts.get("missed", 0) > 0.05 * count:
+        warning = f"In {facts['missed']} of the {count} pictures no face was found; there the head holds still."
+    if warning:
+        stage.log(warning)
+    stage.finish({"moves": stage.relative(moves), **({"sound": stage.relative(sound)} if sound.is_file() else {})},
+                 {**facts, "frames": count, "seconds": round(count / JOINT_FPS, 2), "reused": reused, "warning": warning})
+
+
+def by_skeleton(stage: Stage, work: Path) -> None:
+    """The turns of a person's joints, from words or from a video of anyone."""
+    p, source = stage.params, stage.params["source"]
+    if not (stage.optional_result("splat") or {"outputs": {}})["outputs"].get("skeleton"):
+        raise SystemExit("drive: this splat has no skeleton. Only a person made with LHM++ has one; if this is one, run the job again from Splat; otherwise let it follow a film")
+    seconds = min(float(p["seconds"]), LONGEST[source])
+    work_out, out = work / "moves.npz", stage.out_dir / "moves.npz"
+    facts = {"source": source, "follow": "skeleton", "fps": JOINT_FPS}
+    if source == "words":
+        words = (p["words"] or "").strip()
+        if not words:
+            raise SystemExit("drive: say in a sentence what the person does, or choose a video of yours")
+        key = stage.key_of("kimodo", words, int(p["seed"]), seconds)
+        request = work / "request.json"
+        request.write_text(json.dumps({"out": str(work), "steps": 100, "guidance": 2.0,
+                                       "clips": [{"prompt": words, "frames": round(seconds * JOINT_FPS), "seed": int(p["seed"])}]}))
+        command, work_out = ["kimodo_motion.py", str(request)], work / "clip00.npz"
+    else:
+        if not p["video"]:
+            raise SystemExit("drive: choose a video first")
+        video = stage.job_path(p["video"])
+        if not video.is_file():
+            raise SystemExit(f"drive: video not found: {video}")
+        cutout = stage.optional_result("cutout")
+        start = start_of(p, cutout and cutout["metrics"].get("taken_from"))
+        key = stage.key_of("gemx", video, start, seconds, p["camera"])
+        command = ["gem_motion.py", str(work / "video"), p["camera"], str(work_out)]
+    reused = stage.earlier("moves.npz", key) is not None
+    if not reused:
+        stage.require_free_memory("skeleton", 8000)
+        stage.require_free_gpu("skeleton", SKELETON_NEEDS[source])
+        stage.progress("skeleton", 0.02, "Reading the video" if source == "video" else "Loading Kimodo")
+        if source == "video" and len(frames_of(video, work / "video", "drive", start, JOINT_FPS, round(seconds * JOINT_FPS))) < FEWEST:
+            raise SystemExit("drive: too little of the video is left from there on. Start earlier")
+        facts |= helped(stage, BODY, command, "made" if source == "words" else "read", work_out)
+        stage.forget("moves.npz")
+        shutil.move(work_out, out)
+        stage.keep("moves.npz", key)
+    with np.load(out) as moves:
+        count = len(moves["world"])
+    stage.finish({"moves": stage.relative(out)}, {**facts, "frames": count, "seconds": round(count / JOINT_FPS, 2), "reused": reused, "warning": None})
+
+
 def packed(files: list[Path], out: Path) -> None:
     """A zip that is the same, byte for byte, whenever the pictures are."""
     part = out.with_name(out.name + ".tmp")
@@ -261,6 +438,12 @@ def main() -> None:
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir()
     try:
+        if stage.params["follow"] == "face":
+            return by_face(stage, work)
+        if stage.params["source"] == "voice":
+            raise SystemExit("drive: only a talking head can follow a voice")
+        if stage.params["follow"] == "skeleton":
+            return by_skeleton(stage, work)
         pictures, facts = (from_words if stage.params["source"] == "words" else from_video)(stage, work)
         cutter = None if is_cut_out(pictures[0]) else stage.model_choice("cutter")
         key = stage.key_of(facts.pop("key"), cutter)
@@ -286,7 +469,11 @@ def main() -> None:
     finally:
         shutil.rmtree(work, ignore_errors=True)
     warning = None
-    if sides:
+    made = (stage.optional_result("splat") or {"metrics": {}})["metrics"].get("model")
+    if facts["source"] == "video" and made == "lhmpp":
+        warning = "The person stands in a pose of its own, not in that of the video, so it cannot follow a film of it well. Let it follow the skeleton instead."
+        stage.log(warning)
+    elif sides:
         warning = (f"The subject runs into the {' and '.join(sides)} edge of the video. What is out of view there cannot be followed; "
                    "the splat may bend in the wrong place.")
         stage.log(warning)

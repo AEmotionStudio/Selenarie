@@ -1,4 +1,5 @@
-"""Runs a splat model that lives in an environment of its own: stages/people (LHM++) and stages/recon (ReconViaGen).
+"""Runs a splat model that lives in an environment of its own: stages/people (LHM++), stages/recon (ReconViaGen) and
+stages/face (UIKA).
 
 Each has a ``maker.py <out.ply> [options] <picture.png> ...``. Lines it prints that start with "@@" are JSON with
 its progress; the rest goes to a log.
@@ -15,8 +16,10 @@ from pathlib import Path
 from splatlib import Splat, read_ply
 
 
-def make(stage, title: str, home: Path, pictures: list, options: list[str], minutes: int) -> tuple[Splat, dict]:
-    """The splat ``home``'s maker makes of the pictures, and the last facts it told."""
+def make(stage, title: str, home: Path, pictures: list, options: list[str], minutes: int,
+         beside: dict[str, Path] | None = None, python: Path | None = None) -> tuple[Splat, dict]:
+    """The splat ``home``'s maker makes of the pictures, and the last facts it told. ``beside``: what else it writes
+    next to the splat, by its ending, and where that is to go. ``python``: when the environment is not its own."""
     work = stage.out_dir / f"_{home.name}"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir()
@@ -26,7 +29,7 @@ def make(stage, title: str, home: Path, pictures: list, options: list[str], minu
         picture.save(files[-1])
     raw, log, facts = work / "made.ply", stage.out_dir / f"{home.name}.log", {}
     with open(log, "w") as fh:
-        run = subprocess.Popen([str(home / ".venv/bin/python"), str(home / "maker.py"), str(raw), *options, *map(str, files)],
+        run = subprocess.Popen([str(python or home / ".venv/bin/python"), str(home / "maker.py"), str(raw), *options, *map(str, files)],
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
         late = threading.Event()
 
@@ -58,5 +61,7 @@ def make(stage, title: str, home: Path, pictures: list, options: list[str], minu
         last = (text.strip().splitlines() or ["it gave no reason"])[-1]
         raise SystemExit(f"splat: {title} stopped: {last[:300]}; see {log.name}")
     made = read_ply(raw)
+    for ending, target in (beside or {}).items():
+        shutil.move(raw.with_suffix(ending), target)
     shutil.rmtree(work, ignore_errors=True)
     return made, facts

@@ -167,7 +167,7 @@ def test_the_photo_is_framed_with_room_around_it():
 
 
 def test_every_stage_describes_what_it_makes():
-    shown = {"splat", "video", "image", "page", "file", "data", "motion"}
+    shown = {"splat", "video", "image", "page", "file", "data", "motion", "sound"}
     for path in STAGES.glob("*/stage.toml"):
         manifest = tomllib.loads(path.read_text())
         assert all(o.get("label") and o.get("kind") in shown for o in manifest["outputs"]), path
