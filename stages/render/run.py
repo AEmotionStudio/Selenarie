@@ -23,12 +23,21 @@ import numpy as np
 
 STAGE_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(STAGE_DIR.parent))
-from splatlib import TOOLS, camera_at, convert, fitting_distance, graphics_card, graphics_card_name, number  # noqa: E402
+from splatlib import TOOLS, camera_at, convert, fitting_distance, graphics_card, graphics_card_name, number, read_ply, write_ply  # noqa: E402
 from stagelib import Stage  # noqa: E402
 
 SHAPES = {"square": (1.0, 1.0), "wide": (16 / 9, 1.0), "tall": (1.0, 16 / 9)}
 ENDINGS = {"mp4": "mp4", "webm": "webm", "prores": "mov"}
 MOST_KEYS = 100
+
+
+def shape_of(picture: Path) -> str:
+    """The shape of a film that suits this picture best."""
+    from PIL import Image
+
+    with Image.open(picture) as opened:
+        aspect = opened.width / opened.height
+    return "wide" if aspect > 1.2 else "tall" if aspect < 0.84 else "square"
 
 
 def frame_size(shape: str, shorter: int) -> tuple[int, int]:
@@ -119,7 +128,7 @@ def film(stage: Stage, folder: Path, frames: int, draw: Callable[[], object]) ->
     thread.start()
     while thread.is_alive():
         thread.join(1.0)
-        done = sum(1 for _ in folder.glob("frame.*.webp"))
+        done = sum(1 for _ in folder.glob("frame.*.*"))
         stage.progress("film", 0.05 + 0.75 * min(1.0, done / frames), f"Filming: frame {done} of {frames}")
     if failed:
         raise failed[0]
@@ -166,12 +175,13 @@ def encode(folder: Path, fps: int, kind: str, clear: bool, out: Path, seconds: f
     tags = ["-vf", "scale=out_color_matrix=bt709:out_range=tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
     heard = {"mp4": ["-c:a", "aac", "-b:a", "192k"], "webm": ["-c:a", "libopus", "-b:a", "160k"], "prores": ["-c:a", "pcm_s16le"]}
     given, mixed = [], []
+    kept = next(folder.glob("frame.0000.*")).suffix  # the converter and film.mjs save different kinds
     if sound:
         # Exactly as long as the movement, so that both start over together.
         again = f",apad=whole_dur={every:.6f},atrim=0:{every:.6f},aloop=-1:{round(every * 48000)}" if every else ",apad"
         given = ["-i", str(sound)]
         mixed = ["-map", "0:v", "-map", "[a]", "-filter_complex", f"[1:a]aresample=48000{again}[a]", *heard[kind], "-t", f"{seconds:.6f}"]
-    done = subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", str(fps), "-i", str(folder / "frame.%04d.webp"), *given, *tags, *codecs[kind], *mixed, str(out)],
+    done = subprocess.run(["ffmpeg", "-v", "error", "-y", "-framerate", str(fps), "-i", str(folder / f"frame.%04d{kept}"), *given, *tags, *codecs[kind], *mixed, str(out)],
                           capture_output=True, text=True)
     if done.returncode:
         raise SystemExit(f"render: ffmpeg could not make the video: {done.stderr.strip()[-300:]}")
@@ -187,6 +197,9 @@ def main() -> None:
 
     made = stage.previous_result("finish")["outputs"]
     splat, about = stage.job_path(made["splat"]), json.loads(stage.job_path(made["about"]).read_text())
+    if p["shape"] == "as filmed":
+        first = (stage.optional_result("place") or {"outputs": {}})["outputs"].get("first")
+        p = {**p, "shape": shape_of(stage.job_path(first)) if first else "wide"}
     width, height = frame_size(p["shape"], int(p["resolution"]))
     back = colour(p["background"])
     warning = None
@@ -200,17 +213,29 @@ def main() -> None:
         movement, remade = stage.job_path(moving["outputs"]["tracked"]), moving["outputs"].get("remade")
         if remade and not stage.job_path(remade).is_file():
             remade = None  # deleted by Free space
+        way = about.get("path")
         about = movelib.load(movement)[1]  # its size and middle leave room for the whole movement
+        if way:
+            about["path"] = way
         said = (stage.optional_result("drive") or {"outputs": {}})["outputs"].get("sound")
         if said:
             sound = stage.job_path(said)
             if p["again"] == "back and forth":
                 p = {**p, "again": "start over"}  # speech backwards is no speech
+        if about.get("moments") and p["move"] == "walk":
+            p = {**p, "again": "start over", "seconds": 0.5}  # once: this camera goes along with what happens
         if p["again"] != "stop at the end":
             p = {**p, "seconds": movelib.whole(p["seconds"], movelib.period(about["frames"], about["fps"], p["again"]))}
         if p["version"] == "re-made" and not remade:
             absent = "There are no re-made frames, so your own splat was filmed. Switch them on in the motion step and run it again to have them."
             warning = f"{warning} {absent}" if warning else absent
+    elif (made_in := stage.optional_result("motion")) and made_in["metrics"].get("follow") == "moments":
+        # Standing still, it is the scene as it begins.
+        import movelib
+
+        rig, _ = movelib.load(stage.job_path(made_in["outputs"]["tracked"]))
+        whole, splat = splat, stage.out_dir / "_first.ply"
+        write_ply(splat, movelib.at_frame(read_ply(whole), rig, 0))
     if p["move"] == "walk" and len(about.get("path") or []) < 2:
         p = {**p, "move": "turntable"}
         absent = "Only a place has a way to walk through, so this is a turntable."
@@ -242,7 +267,7 @@ def main() -> None:
     else:
         gpu = graphics_card()
         film(stage, folder, len(track), lambda: convert(splat, folder / "frame.webp", *args, gpu=gpu, timeout=3600))
-    frames = sorted(folder.glob("frame.*.webp"))
+    frames = sorted(folder.glob("frame.*.*"))
     if len(frames) != len(track):
         raise SystemExit(f"render: {len(frames)} frames were drawn instead of {len(track)}")
     outputs = {}
@@ -264,6 +289,7 @@ def main() -> None:
         outputs["video"] = stage.relative(out)
     outputs["poster"] = stage.relative(poster)
     shutil.rmtree(folder)
+    (stage.out_dir / "_first.ply").unlink(missing_ok=True)
     stage.finish(outputs, {"frames": len(track), "size": [width, height], "transparent": back is None, "warning": warning, **({"sound": True} if sound and p["format"] != "png" else {})})
 
 

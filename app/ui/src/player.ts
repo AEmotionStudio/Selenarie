@@ -3,7 +3,8 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
-import { lengthOf, Mover, parseMotion } from "./lib/motion";
+import { lengthOf, moverFor, parseMotion } from "./lib/motion";
+import { through, type CameraKey } from "./lib/splat";
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -27,15 +28,19 @@ async function start() {
   mesh.quaternion.set(0, 0, 1, 0); // the file has y pointing down
   scene.add(new SparkRenderer({ renderer }), mesh);
   await mesh.initialized;
-  const mover = new Mover(mesh, motion);
+  const mover = moverFor(mesh, motion);
+  // A scene is seen from where it was filmed, until somebody looks elsewhere.
+  const way: CameraKey[] = JSON.parse(element("way").textContent!);
+  let along = way.length > 1;
   const said = taken("sound");
   const voice = said.length ? new Audio(URL.createObjectURL(new Blob([said], { type: "audio/mp4" }))) : null;
   document.body.prepend(renderer.domElement);
 
   const reach = Math.max(...motion.size, 1e-6);
-  const camera = new THREE.PerspectiveCamera(35, 1, reach / 500, reach * 100);
+  const camera = new THREE.PerspectiveCamera(along ? way[0].fov : 35, 1, along ? 0.05 : reach / 500, reach * 100);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
+  controls.addEventListener("start", () => (along = false));
   element("note").remove();
   element("player").hidden = false;
   const footer = document.querySelector("footer")!;
@@ -75,6 +80,11 @@ async function start() {
   const goTo = (seconds: number) => {
     moment = seconds;
     mover.show(seconds);
+    if (along) {
+      const key = through(way, seconds / length);
+      camera.position.fromArray(key.position);
+      controls.target.fromArray(key.target);
+    }
     clock.textContent = `${seconds.toFixed(1)} / ${length.toFixed(1)} s`;
   };
   button.onclick = () => run(!running);

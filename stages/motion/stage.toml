@@ -2,9 +2,9 @@ name = "motion"
 title = "Motion"
 description = "Makes the finished splat follow the driving video. Your splat keeps every detail; only its parts move."
 order = 3
-kinds = ["object", "import"]
+kinds = ["object", "import", "place"]
 command = [".venv/bin/python", "run.py"]
-with = "drive.source"
+with = "drive.source | place.moving"
 memory_gb = 14
 
 [[inputs]]
@@ -39,6 +39,11 @@ from = "drive"
 output = "moves"
 
 [[inputs]]
+key = "moments"
+from = "place"
+output = "moments"
+
+[[inputs]]
 key = "skeleton"
 from = "splat"
 output = "skeleton"
@@ -52,7 +57,7 @@ output = "face"
 key = "follow"
 type = "string"
 default = "film"
-choices = ["film", "skeleton", "face"]
+choices = ["film", "skeleton", "face", "moments"]
 label = "It follows"
 help = "The same as under How it moves; set along with it."
 

@@ -4,7 +4,7 @@ Photo to Gaussian splat, on your own computer. Drop in a photo, or describe some
 
 Selenarie is *selenite*, a pale crystal named after the moon, and *reverie*. It is the sister of Anazurie, which makes textured 3D models.
 
-**This is an early version.** It makes objects, animals and people from one photo or up to eight, and can make them move. It also makes places, such as a room or a garden, from many photos or a video.
+**This is an early version.** It makes objects, animals and people from one photo or up to eight, and can make them move. It also makes places, such as a room or a garden, from many photos or a video, and moving scenes from a few seconds of video.
 
 ## What it does
 
@@ -26,7 +26,7 @@ In the viewer you can cut parts away with a lasso or a box, and compare two spla
 - For moving splats, 32 GB of memory and about 20 GB more disk space (14 GB of models and 6 GB of programs), and another 37 GB to describe the movement in words. The graphics card should be free of other work.
 - For people, 14 GB more disk space (8 GB of models and 6 GB of programs). To move them, another 8 GB for movements in words and 8 GB more for those from a video.
 - For heads that talk, 18 GB more disk space (6 GB of models and 12 GB of programs, half of which people use as well).
-- For places, 6 GB more disk space for programs, and 3 GB for the model that makes one from a single photo, or 14 GB to have its surroundings made up as well (39 GB while it is set up).
+- For places, 6 GB more disk space for programs, and 3 GB for the model that makes one from a single photo, or 14 GB to have its surroundings made up as well (39 GB while it is set up). For scenes that move, 3.5 GB (11 GB while it is set up).
 - `git`, `uv`, `node`, `pnpm`, `ffmpeg` and Rust.
 
 ## Start
@@ -129,6 +129,14 @@ Choose **Place** on the page and give 50 to 150 photos of a room, a garden or a 
 - It needs about 2 GB on the graphics card. Finding the cameras runs on the processor and takes most of the time: about 5 to 10 minutes in all for 100 pictures.
 - **Measure the result** holds some pictures back and tells how well the place shows them.
 
+**A scene that moves.** Give a video and choose **The moment, moving**: up to ten seconds of people walking, a dance or a pot on the boil become a scene that you can look at from a little to the side while it happens (NeoVerse). What stands still is gathered from the whole clip once; what moves gets splats of its own for every frame.
+
+- Stay near where it was filmed: one camera sees one side of things. What it never saw is filled in from beside it for a hand's breadth, and is empty beyond that.
+- Very fast hands and feet blur or double, as they do in the video.
+- About 10, 7 or 3 seconds fit on the graphics card in *draft*, *standard* and *fine* at 16 moments per second; a longer clip is made less sharp.
+- It needs about 9 GB free on the graphics card and takes about a minute.
+- The files that hold no movement (SPZ, SOG, GLB) show the scene as it begins. **Web page that moves** and **Splat for every frame** hold all of it.
+
 **From a single photo** there are three ways:
 
 - **As it is:** what the photo shows, with its depth, in a few seconds (SHARP). The sharpest, and good for a small camera move; when you go further you see holes.
@@ -141,6 +149,7 @@ They need about 6 GB on the graphics card. Hold the camera level or let some flo
 scripts/studio.sh run --place holiday/garden           # a folder of photos
 scripts/studio.sh run --place walk.mp4 --set place.quality=fine
 scripts/studio.sh run --place one.jpg --set place.one_photo="all around"
+scripts/studio.sh run --place dance.mp4 --set place.moving=true --set place.clip_start=12 --set place.clip_seconds=4
 ```
 
 ## Good photos

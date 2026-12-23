@@ -676,6 +676,7 @@ impl Hub {
         let (stage, key, model) = FOR_VIEWS;
         let chosen = params.get(stage).and_then(|p| p.get(key)).and_then(Value::as_str).is_some_and(|v| v != "auto");
         let film = params.get("render").cloned().unwrap_or_default();
+        let shape = if moves(&params) { "as filmed" } else { "wide" };
         let mut set = |stage: &str, key: &str, value: Value| {
             if self.manifest(stage).is_some_and(|m| m.setting(key).is_some()) {
                 let entry = params.entry(stage.to_string()).or_insert_with(|| Value::Object(Map::new()));
@@ -713,7 +714,7 @@ impl Hub {
         }
         // Nobody wants to see a room from outside its walls.
         if kind == "place" && film.get("move").is_none_or(|m| m == "walk") {
-            for (key, value) in [("move", Value::from("walk")), ("seconds", 12.into()), ("shape", "wide".into())] {
+            for (key, value) in [("move", Value::from("walk")), ("seconds", 12.into()), ("shape", shape.into())] {
                 if film.get(key).is_none() && !(one && key == "seconds") {
                     set("render", key, value);
                 }
@@ -759,11 +760,12 @@ impl Hub {
     }
 
     /// Whether a film, a skeleton or a face is followed is chosen for the drive stage; the motion stage has to know as well.
+    /// A place that moves was made moving, and has nothing to follow.
     fn follow_alike(&self, params: &mut Map<String, Value>) {
         if self.manifest("motion").is_none_or(|m| m.setting("follow").is_none()) {
             return;
         }
-        let chosen = params.get("drive").and_then(|p| p.get("follow")).cloned();
+        let chosen = if moves(params) { Some("moments".into()) } else { params.get("drive").and_then(|p| p.get("follow")).cloned() };
         if chosen.is_none() && params.get("motion").is_none_or(|p| p.get("follow").is_none()) {
             return;
         }
@@ -1719,6 +1721,11 @@ fn warnings_of(result: &Value) -> Vec<String> {
     list.chain(single).filter_map(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect()
 }
 
+/// A place that is made moving, from a few seconds of video.
+fn moves(params: &Map<String, Value>) -> bool {
+    params.get("place").and_then(|p| p.get("moving")) == Some(&Value::Bool(true))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2323,6 +2330,27 @@ mod tests {
         assert!(check_start(&[Walk], true).is_err());
         assert_eq!(Photo(7).target("a.jpg", b"\xff\xd8\xff").as_deref(), Some("input/photos/007.jpg"));
         assert_eq!((Photo(1).job_kind(), Walk.job_kind()), ("place", "place"));
+    }
+
+    #[test]
+    fn a_scene_that_moves_follows_its_moments() {
+        let first = hub("scene");
+        let root = first.root.clone();
+        drop(first);
+        let folder = root.join("stages/motion");
+        std::fs::rename(root.join("stages/two"), &folder).unwrap();
+        let text = std::fs::read_to_string(folder.join("stage.toml")).unwrap();
+        let setting = "[[settings]]\nkey = \"follow\"\ntype = \"string\"\ndefault = \"film\"\n[[settings]]";
+        std::fs::write(folder.join("stage.toml"), text.replace("name = \"two\"", "name = \"motion\"").replacen("[[settings]]", setting, 1)).unwrap();
+        let hub = open_again(&root);
+        let follow = |given: Value| {
+            let (id, _) = hub.new_job_dir().unwrap();
+            let made = hub.register(&id, "s", settings(given), &[(Upload::Walk, "input/walk.mp4".into())], None, false);
+            made.params.get("motion").and_then(|p| p.get("follow")).and_then(Value::as_str).map(String::from)
+        };
+        assert_eq!(follow(serde_json::json!({"place": {"moving": true}})).as_deref(), Some("moments"));
+        assert_eq!(follow(serde_json::json!({"place": {"moving": false}})), None);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

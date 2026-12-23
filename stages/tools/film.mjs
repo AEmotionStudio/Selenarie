@@ -6,16 +6,19 @@
 //   splat, rig        the finished splat and motion/tracked.motion; or instead of both
 //   pack, most        a splat for every moment: { file, parts: [[start, bytes, packed?], ...] } says where they lie in
 //                     the zip, and most is how many splats the largest has. Only one is in memory at a time.
+//                     The movement may also be a list of which splats are there in which frame: a scene that moves.
 //   track             a camera for every picture: position, target, fov
 //   moments           for every picture the frame of the movement when the shutter opens, in its middle, when it closes
 //   shutter           0 for sharp pictures, or the part of a picture's time that is blurred together
-//   width, height, near, background {r g b a}, gpu (its name), out (pictures are called <out>.0000.webp and so on)
+//   width, height, near, background {r g b a}, gpu (its name), out (pictures are called <out>.0000.png and so on)
 //
 // The converter's command line films one unmoving splat. Its library takes any splats the graphics card can
 // read, so here every splat is moved on the card, right before it is drawn.
-import { openSync, readFileSync, readSync, writeFileSync } from "node:fs";
-import { inflateRawSync } from "node:zlib";
-import { MemoryReadFileSystem, GaussianRenderer, WebPCodec, createChunkDataPool, readFile } from "@playcanvas/splat-transform";
+import { openSync, readFileSync, readSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
+import { promisify } from "node:util";
+import { constants, crc32, deflate, inflateRawSync } from "node:zlib";
+import { MemoryReadFileSystem, GaussianRenderer, createChunkDataPool, readFile } from "@playcanvas/splat-transform";
 import { BUFFERUSAGE_COPY_DST, BindStorageBufferFormat, SHADERSTAGE_COMPUTE, StorageBuffer, Vec3, WebgpuGraphicsDevice } from "playcanvas";
 import { create, globals } from "webgpu";
 
@@ -144,10 +147,9 @@ fn inputColor(j: u32, towards: vec3<f32>) -> vec3<f32> {
 
 const device = await graphicsCard();
 const buffer = (bytes) => new StorageBuffer(device, Math.max(16, bytes), BUFFERUSAGE_COPY_DST);
-const put = (to, data) => to.write(0, data, 0, data.length);
+const put = (to, data, at = 0) => to.write(at, data, 0, data.length);
 
 const still = plan.pack ? await read(unpacked(0), "spz") : await read(readFileSync(plan.splat), "ply");
-const most = plan.most ?? still.count;
 // 3, 8 or 15 numbers per colour; the few files with a fourth band lose it here, as they do in the viewer.
 const sh = [0, 3, 8, 15, 15][still.shBands];
 const colourWidth = 3 + 3 * sh;
@@ -159,28 +161,59 @@ if (rig && about.splats !== still.count) throw new Error("the movement belongs t
 const [T, K] = [about.frames, about.nodes];
 const kept = rig && new Float32Array(rig, start, T * K * 8);
 const numbers = rig && kept.map((_, i) => kept[4 * (i >> 2) + ((i + 3) & 3)]); // w first
+const most = plan.most ?? (about.moments ? atOnce() : still.count);
 const buffers = [buffer(most * 12), buffer(most * 32), buffer(most * colourWidth * 4), buffer(rig ? most * 8 : 16), buffer((2 * K + 1) * 16)];
 
-function load(splats) {
+function atOnce() {
+  const each = new Uint32Array(T + 1);
+  new Uint16Array(rig, start, still.count * 4).forEach((frame, i) => i % 4 || each[frame]++);
+  return each[0] + each.subarray(1).reduce((a, b) => Math.max(a, b), 0);
+}
+
+function load(splats, first = 0) {
   if (!splats.count) return;
   if (splats.shBands !== still.shBands) throw new Error("the splats of this movement are not all of one kind");
-  put(buffers[0], splats.position);
-  put(buffers[1], splats.geometric);
+  put(buffers[0], splats.position, first * 12);
+  put(buffers[1], splats.geometric, first * 32);
   const have = splats.color.length / splats.count;
-  if (have === colourWidth) return put(buffers[2], splats.color);
+  if (have === colourWidth) return put(buffers[2], splats.color, first * colourWidth * 4);
   const rows = new Float32Array(splats.count * colourWidth);
   for (let i = 0; i < splats.count; i++) {
     rows.set(splats.color.subarray(i * have, i * have + 3), i * colourWidth);
     for (let c = 0; c < 3; c++) rows.set(splats.color.subarray(i * have + 3 + c * ((have - 3) / 3), i * have + 3 + c * ((have - 3) / 3) + sh), i * colourWidth + 3 + c * sh);
   }
-  put(buffers[2], rows);
+  put(buffers[2], rows, first * colourWidth * 4);
 }
-load(still);
-if (rig) put(buffers[3], new Uint32Array(rig, start + T * K * 32, still.count * 2));
+if (!about.moments) load(still);
+if (rig && !about.moments) put(buffers[3], new Uint32Array(rig, start + T * K * 32, still.count * 2));
+
+/** A scene in which every frame has splats of its own beside those that are always there: only these are on the card. */
+const rows = about.moments && Array.from({ length: T + 1 }, () => []);
+if (rows) new Uint16Array(rig, start, still.count * 4).forEach((frame, i) => i % 4 || rows[frame].push(i >> 2));
+function pick(which) {
+  const some = { count: which.length, shBands: still.shBands };
+  for (const layer of ["position", "geometric", "color"]) {
+    const from = still[layer], width = from.length / still.count, to = new Float32Array(which.length * width);
+    for (let i = 0; i < which.length; i++) for (let k = 0; k < width; k++) to[i * width + k] = from[which[i] * width + k];
+    some[layer] = to;
+  }
+  return some;
+}
+if (rows) load(pick(rows[0]));
+let there = -1;
+function setMoment(at) {
+  const frame = Math.min(Math.max(Math.floor(at + 1e-6), 0), T - 1);
+  if (frame !== there) {
+    load(pick(rows[frame + 1]), rows[0].length);
+    pose[8 * K] = rows[0].length + rows[frame + 1].length;
+    there = frame;
+  }
+  put(buffers[4], pose);
+}
 
 const names = ["place", "shape", "colour", "tie", "nodes"];
 const renderer = new GaussianRenderer(device, {
-  wgsl: shader(sh, still.model === "antialiased", Boolean(rig)),
+  wgsl: shader(sh, still.model === "antialiased", Boolean(rig) && !about.moments),
   bindings: () => names.map((name) => new BindStorageBufferFormat(name, SHADERSTAGE_COMPUTE, true)),
   parts: [{ count: most, bind: (compute) => names.forEach((name, i) => compute.setParameter(name, buffers[i])) }],
 }, { projection: "pinhole", width, height, background: plan.background });
@@ -229,11 +262,34 @@ function camera(at) {
     fovY: (fov * Math.PI) / 180, width, height, near: plan.near };
 }
 
-const webp = await WebPCodec.create();
+/** Saved with little packing: these pictures live only until the video is made, and packing them well takes longer than drawing them. */
+const pack = promisify(deflate);
+async function save(name, pixels) {
+  const row = width * 4, lines = Buffer.alloc((row + 1) * height);
+  for (let y = 0; y < height; y++) {
+    const to = y * (row + 1) + 1, from = y * row;
+    lines[to - 1] = 1; // each number as its difference from the pixel to the left
+    for (let x = 0; x < row; x++) lines[to + x] = pixels[from + x] - (x < 4 ? 0 : pixels[from + x - 4]);
+  }
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(width, 0);
+  head.writeUInt32BE(height, 4);
+  head.set([8, 6, 0, 0, 0], 8);
+  const part = (kind, data) => {
+    const body = Buffer.concat([Buffer.from(kind, "latin1"), data]), size = Buffer.alloc(4), sum = Buffer.alloc(4);
+    size.writeUInt32BE(data.length);
+    sum.writeUInt32BE(crc32(body));
+    return [size, body, sum];
+  };
+  const data = await pack(lines, { level: 1, strategy: constants.Z_RLE });
+  await writeFile(name, Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), ...part("IHDR", head), ...part("IDAT", data), ...part("IEND", Buffer.alloc(0))]));
+}
+const saving = [];
 const frames = plan.track.length;
 for (let f = 0; f < frames; f++) {
   const [from, middle, to] = plan.moments[f];
   if (!rig) await showPart(middle);
+  else if (about.moments) setMoment(middle);
   else if (!plan.shutter) setPose(middle);
   const [open, close] = [Math.max(0, f - plan.shutter / 2), Math.min(frames - 1, f + plan.shutter / 2)];
   const { pixels } = await renderer.renderFrame({
@@ -241,11 +297,13 @@ for (let f = 0; f < frames; f++) {
       // Called right before each of the renders that a blurred frame is the mean of. That is so only while their number
       // is left open: with a fixed one all cameras are asked for first, and every render would show the last pose.
       if (!plan.shutter) return camera(f);
-      if (rig) setPose(from + (to - from) * t);
+      if (rig && !about.moments) setPose(from + (to - from) * t);
       return camera(open + (close - open) * t);
     },
     motion: plan.shutter > 0, lens: false, maxSamples: 128,
   });
-  writeFileSync(`${plan.out}.${String(f).padStart(4, "0")}.webp`, webp.encodeLosslessRGBA(pixels, width, height, width * 4));
+  if (saving.length > 3) await saving.shift();
+  saving.push(save(`${plan.out}.${String(f).padStart(4, "0")}.png`, pixels.slice()));
 }
+await Promise.all(saving);
 process.exit(0);

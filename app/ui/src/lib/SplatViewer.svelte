@@ -3,7 +3,7 @@
   import * as THREE from "three";
   import { OrbitControls } from "three/addons/controls/OrbitControls.js";
   import { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
-  import { lengthOf, Mover, readMotion } from "./motion";
+  import { lengthOf, moverFor, readMotion, type Mover } from "./motion";
   import { deleted, through, type About, type CameraKey, type Edit } from "./splat";
 
   let {
@@ -58,6 +58,9 @@
   let moment = $state(0);
   let running = $state(false);
   let again = $state(true);
+  // A scene that moves was filmed by a camera that may have moved too: it goes along until the user looks elsewhere.
+  let scenic = $state(false);
+  let along = $state(false);
 
   // A place is seen from inside: dragging turns the head, and keys, wheel or buttons walk.
   const inside = $derived(!!about?.path?.length);
@@ -98,6 +101,7 @@
     camera = new THREE.PerspectiveCamera(35, 1, 0.001, 1000);
     controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
+    controls.addEventListener("start", () => (along = false));
     grid = new THREE.GridHelper(1, 10, 0x55557a, 0x2f2f45);
     frame = new THREE.Box3Helper(new THREE.Box3(), 0xc9c4ff);
     frame.visible = false;
@@ -125,6 +129,7 @@
       const typing = e.target instanceof HTMLElement && !!e.target.closest("input, select, textarea, summary, [contenteditable]");
       if (!inside || typing || e.ctrlKey || e.metaKey || e.altKey || !STEPS[e.code]) return;
       e.preventDefault();
+      along = false;
       held.add(e.code);
       hurry = e.shiftKey;
     };
@@ -136,6 +141,7 @@
     const wheel = (e: WheelEvent) => {
       if (!inside || playing || tool === "lasso") return;
       e.preventDefault();
+      along = false;
       const ahead = camera.getWorldDirection(new THREE.Vector3());
       shift(ahead.multiplyScalar(-Math.sign(e.deltaY) * 0.25));
     };
@@ -178,14 +184,15 @@
     fresh = [];
     outline = [];
     length = moment = 0;
-    running = playing = false;
+    running = playing = scenic = along = false;
     const next = load(from);
     Promise.all([next.initialized, moves ? readMotion(moves) : null]).then(
       ([, movement]) => {
         if (stopped) return;
         if (movement) {
-          mover = own = new Mover(next, movement);
+          mover = own = moverFor(next, movement);
           length = lengthOf(movement);
+          scenic = along = !!movement.moments && inside;
           // Nothing begins to talk by itself.
           running = !sound && !matchMedia("(prefers-reduced-motion: reduce)").matches;
         }
@@ -333,6 +340,7 @@
   function goTo(seconds: number) {
     moment = seconds;
     mover?.show(seconds);
+    if (along && !playing) stand(through(about!.path!, seconds / length));
   }
   // The sound leads: the movement is shown for the moment that is heard.
   let voice = $state<HTMLAudioElement | null>(null);
@@ -528,9 +536,9 @@
     {#if about?.camera}<button type="button" title="From where the photo was taken" onclick={() => look(about.camera!.yaw, about.camera!.pitch)}>As in the photo</button>{/if}
     {#if inside}
       <button type="button" title="Where the first picture was taken" onclick={home}>Start</button>
-      {#if about!.path!.length > 1}<button type="button" class:on={playing} title="Along the way your pictures were taken" onclick={() => { if (playing) { playing = false; settle(); } else play(about!.path!); }}>{playing ? "Stop" : "Walk through"}</button>{/if}
+      {#if about!.path!.length > 1 && !scenic}<button type="button" class:on={playing} title="Along the way your pictures were taken" onclick={() => { if (playing) { playing = false; settle(); } else play(about!.path!); }}>{playing ? "Stop" : "Walk through"}</button>{/if}
       {#each [["KeyW", "Forwards"], ["KeyS", "Backwards"]] as [key, label] (key)}
-        <button type="button" class="step" onpointerdown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); held.add(key); }} onpointerup={() => held.delete(key)} onpointercancel={() => held.delete(key)}>{label}</button>
+        <button type="button" class="step" onpointerdown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); along = false; held.add(key); }} onpointerup={() => held.delete(key)} onpointercancel={() => held.delete(key)}>{label}</button>
       {/each}
     {:else}
       <button type="button" onclick={home}>Front</button>
@@ -578,6 +586,7 @@
         oninput={(e) => { running = false; goTo(+e.currentTarget.value); }} />
       <span>{moment.toFixed(1)} / {length.toFixed(1)} s</span>
       <button type="button" class:on={again} aria-pressed={again} title="Start over at the end" onclick={() => (again = !again)}>Repeat</button>
+      {#if scenic}<button type="button" class:on={along} aria-pressed={along} disabled={playing} title="See it from where it was filmed" onclick={() => { along = !along; goTo(moment); }}>As filmed</button>{/if}
     </div>
   {/if}
 
@@ -595,7 +604,7 @@
     </div>
   {/if}
 
-  {#if inside && !loading && !failed && tool === "look"}<p class="keys">Drag to look around. Walk with W A S D or the arrows, up and down with E and Q, faster with Shift.</p>{/if}
+  {#if inside && !length && !loading && !failed && tool === "look"}<p class="keys">Drag to look around. Walk with W A S D or the arrows, up and down with E and Q, faster with Shift.</p>{/if}
   {#if loading}<p class="state" role="status">{loading}</p>{/if}
   {#if failed}<p class="state bad" role="alert">{failed}</p>{/if}
   {#if count && !loading}<p class="count">{count.toLocaleString("en")} splats</p>{/if}

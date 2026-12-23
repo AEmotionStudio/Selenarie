@@ -61,7 +61,9 @@ def raw(splat):
 
 
 def picture(path):
-    return np.asarray(Image.open(path).convert("RGBA")).astype(int)
+    """Without the colours of what cannot be seen: WebP fills them in as it likes."""
+    rows = np.asarray(Image.open(path).convert("RGBA")).astype(int)
+    return rows * (rows[..., 3:] > 0)
 
 
 def by_converter(tmp_path, source, camera=CAMERA, extra=()):
@@ -77,7 +79,7 @@ def by_film(tmp_path, moments, cameras=None, **more):
     plan = {"width": SIDE, "height": SIDE, "near": 0.002, "background": {"r": 0, "g": 0, "b": 0, "a": 0}, "shutter": 0, "track": cameras or [CAMERA] * len(moments),
             "moments": [m if isinstance(m, list) else [m] * 3 for m in moments], "out": str(folder / "f"), **more}
     render.film_moving(plan, folder)
-    return [picture(folder / f"f.{i:04d}.webp") for i in range(len(moments))]
+    return [picture(folder / f"f.{i:04d}.png") for i in range(len(moments))]
 
 
 def moving(tmp_path, splat, rig, name="tracked.motion", **more):

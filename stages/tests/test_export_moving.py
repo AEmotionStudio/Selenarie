@@ -87,7 +87,7 @@ def test_the_page_holds_the_splat_and_its_movement(tmp_path, monkeypatch):
     assert set(result["outputs"]) == {"spz", "moving_page"} and result["metrics"]["warning"] is None
     text = (tmp_path / "export/moving.html").read_text()
     page = Parts(text)
-    assert page.tags.count("script") == 4 and "{{" not in text.replace("{{SPLAT}} &amp;", "")
+    assert page.tags.count("script") == 5 and "{{" not in text.replace("{{SPLAT}} &amp;", "")
     assert page.held["title"] == '</title><script>bad()</script> {{SPLAT}} & "me"'
     assert page.held["module"] == r'const a = "\x3C/script>\x3C!--\x3Cscript>";'
     assert gzip.decompress(base64.b64decode(page.held["motion"])) == (tmp_path / "motion/tracked.motion").read_bytes()

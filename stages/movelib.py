@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "motion"))
-from rig import Rig, times  # noqa: E402
+from rig import Moments, Rig, times  # noqa: E402
 from splatlib import Splat  # noqa: E402
 from tracked import load  # noqa: E402, F401  for the stages
 
@@ -33,14 +33,22 @@ def pose(rig: Rig, t: float) -> np.ndarray:
     return both / np.linalg.norm(both[:, :4], axis=1, keepdims=True)
 
 
-def at_frame(splat: Splat, rig: Rig, t: float) -> Splat:
-    """The still splat it is at a moment, counted in frames; its splats stay in the same order.
+def length_of(rig: Rig | Moments) -> int:
+    """How many frames the movement has."""
+    return rig.frames if isinstance(rig, Moments) else len(rig.turns)
+
+
+def at_frame(splat: Splat, rig: Rig | Moments, t: float) -> Splat:
+    """The still splat it is at a moment, counted in frames; its splats stay in the same order. Of a scene in which every
+    frame has splats of its own, only those that are there then.
 
     Colour that depends on the view (spherical harmonics above degree 0) is left as it is: it does not turn along.
     The film does turn it, on the graphics card.
     """
-    if len(splat) != len(rig.joints):
+    if len(splat) != len(rig.frame if isinstance(rig, Moments) else rig.joints):
         raise SystemExit("the movement belongs to another version of this splat")
+    if isinstance(rig, Moments):
+        return splat.kept((rig.frame < 0) | (rig.frame == int(np.clip(t, 0, rig.frames - 1))))
     nodes, blend = pose(rig, t), np.zeros((len(splat), 8))
     for joint, share in zip(rig.joints.T, rig.weights.T / 255.0):
         mine = nodes[joint]

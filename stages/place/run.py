@@ -1,7 +1,8 @@
 """Place stage: many photos of a room or a garden, or a video of walking through it -> a Gaussian splat of it.
 
 COLMAP finds where each picture was taken from, on the processor. gsplat then fits splats to the pictures.
-From a single photo SHARP makes the splats at once, good for a small camera move.
+From a single photo SHARP makes the splats at once, good for a small camera move. A short video in which something moves
+becomes a scene that moves (clip.py).
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from stagelib import Stage  # noqa: E402
 
 STEPS = {"draft": 3000, "standard": 10000, "fine": 25000}
 NEEDS = 6000  # MiB on the graphics card
+CLIP_NEEDS, CLIP_MEMORY = 9500, 9000  # the same for a scene that moves, and MiB of the computer's memory
 NAMES = ["x", "y", "z", "nx", "ny", "nz", "f_dc_0", "f_dc_1", "f_dc_2", "opacity", "scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3"]
 FAINT = 0.005
 MISSING = {False: "If a part of the place is missing, add photos that lead over to it.",
@@ -38,11 +40,11 @@ def as_splat(made: dict[str, np.ndarray], matrix: np.ndarray) -> Splat:
     return headlib.moved(Splat(list(NAMES), rows), scale, matrix[:3, :3] / scale @ flip, matrix[:3, 3])
 
 
-def finish(stage: Stage, splat: Splat, way: list[dict], first, metrics: dict) -> None:
+def finish(stage: Stage, splat: Splat, way: list[dict], first, metrics: dict, more: dict | None = None) -> None:
     write_ply(stage.out_dir / "raw.ply", splat)
     (stage.out_dir / "path.json").write_text(json.dumps(way))
     first.save(stage.out_dir / "first.jpg", quality=92)
-    outputs = {"splat": "raw.ply", "path": "path.json", "first": "first.jpg"}
+    outputs = {"splat": "raw.ply", "path": "path.json", "first": "first.jpg", **(more or {})}
     stage.finish({key: stage.relative(stage.out_dir / name) for key, name in outputs.items()}, {"splats": len(splat), "camera": None, **metrics})
 
 
@@ -77,9 +79,54 @@ def from_one(stage: Stage) -> None:
     finish(stage, as_splat(new, whole), way, around.cut(picture, lens)[0], {"model": "flashworld", "photos": 1, **facts, "warning": None})
 
 
+def from_clip(stage: Stage) -> None:
+    """A short video in which something moves."""
+    import clip
+    import videolib
+    from PIL import Image
+
+    p, warnings = stage.params, []
+    if not p["walk"]:
+        raise SystemExit("place: a scene that moves is made from a video, and there is none")
+    stage.require_free_memory("look", CLIP_MEMORY)
+    stage.require_free_gpu("look", needed_mib=CLIP_NEEDS)
+    stage.progress("read", 0.01, "Reading the video")
+    fps, work = int(p["clip_fps"]), stage.out_dir / "_work"
+    shutil.rmtree(work, ignore_errors=True)
+    files = videolib.frames(stage.job_path(p["walk"]), work, "place", float(p["clip_start"]), fps, max(clip.FEWEST, round(float(p["clip_seconds"]) * fps)))
+    if len(files) < clip.FEWEST:
+        raise SystemExit(f"place: from second {float(p['clip_start']):g} on the video has only {len(files)} frames left, and {clip.FEWEST} are needed")
+    with Image.open(files[0]) as opened:
+        picture = opened.convert("RGB")
+    side = clip.side_for(*picture.size, clip.SIDES[p["quality"]], len(files))
+    frames = clip.read(files, side)
+    shutil.rmtree(work)
+    if len(frames) < len(files):
+        warnings.append(f"Only the first {len(frames) / fps:.1f} seconds were used: more does not fit on the graphics card at {fps} frames per second.")
+    elif side < clip.SIDES[p["quality"]]:
+        warnings.append("The clip is too long for this quality, so it was made in a lower one. A shorter clip, or fewer moments per second, comes out sharper.")
+    made, frame, views, lenses, facts = clip.make(frames, fps, int(p["most_splats"]), int(p["seed"]), stage.progress)
+
+    stage.progress("place", 0.9, "Setting it upright")
+    depth, whole = facts.pop("depth"), clip.upright(made["means"], made["opacities"])
+    splat = as_splat(made, whole)
+    if len(splat) != len(frame):
+        raise SystemExit("place: the splats and their moments do not fit together")
+    np.savez_compressed(stage.out_dir / "moments.npz", frame=frame, frames=len(frames), fps=float(fps))
+    if facts.pop("thinned"):
+        warnings.append("So much moves that its splats were made fewer and larger. For more detail raise Most splats, or take a shorter clip.")
+    way = clip.path(views, lenses, frames.shape[1:3], depth, whole)
+    finish(stage, splat, way, picture, {"model": "neoverse", "photos": len(frames), "frames": len(frames), "fps": fps, **facts, "warning": " ".join(warnings) or None},
+           {"moments": "moments.npz"})
+
+
 def main() -> None:
     stage = Stage(STAGE_DIR)
     p = stage.params
+    (stage.out_dir / "moments.npz").unlink(missing_ok=True)
+    if p["moving"]:
+        from_clip(stage)
+        return
     if p["from"] == "one":
         from_one(stage)
         return

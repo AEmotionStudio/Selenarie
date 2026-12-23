@@ -23,7 +23,7 @@ export interface Manifest {
   settings: Setting[];
   /** The kinds of job it is part of; none named means all. */
   kinds?: string[];
-  /** The setting that turns it on (`enabled` when none is named), or that of another stage it goes along with: `stage.setting`. */
+  /** The setting that turns it on (`enabled` when none is named), or those of other stages it goes along with: `stage.setting`, joined by ` | `. */
   switch?: string;
   with?: string;
   outputs: Output[];
@@ -141,11 +141,19 @@ export interface Preset {
 
 /** True when a stage has something to do in a job with these settings (as Manifest::is_on on the server). */
 export function runs(m: Manifest, settings: Params): boolean {
-  const [stage, key] = m.with?.split(".") ?? [m.name, m.switch ?? "enabled"];
-  const own = m.with ? { default: false } : m.settings.find((s) => s.key === key);
-  const value = settings[stage]?.[key] ?? (own ? own.default : true);
-  return value !== false && value !== "off";
+  const on = (value: unknown) => value !== false && value !== "off";
+  if (m.with)
+    return m.with.split(" | ").some((one) => {
+      const [stage, key] = one.split(".");
+      return on(settings[stage]?.[key] ?? false);
+    });
+  const key = m.switch ?? "enabled";
+  const own = m.settings.find((s) => s.key === key);
+  return on(settings[m.name]?.[key] ?? (own ? own.default : true));
 }
+
+/** A scene that moves, made from a short video. Its splat holds all moments at once, and is only shown one by one. */
+export const isScene = (settings: Params) => settings.place?.moving === true;
 
 /** `over` laid over `settings`, stage by stage. */
 export const laidOver = (settings: Params, over: Params): Params => ({
@@ -199,7 +207,8 @@ export function fitting(m: Manifest, settings: Params): Manifest {
     const own = ["gaussians", "framing", "sharper_face", "steps", "guidance"];
     out = model === PEOPLE ? [...own, "seed"] : model === HEADS ? [...own, "stance", "seed"] : model === SIDES ? [...own, "stance"] : ["stance"];
   }
-  if (m.name === "place") out = ["from", ...(settings.place?.from === "one" ? ["quality", "most_splats", "frames", "check", ...((settings.place.one_photo ?? "as it is") === "as it is" ? ["seed"] : [])] : ["one_photo", ...(settings.place?.walk ? [] : ["frames"])])];
+  const scene = isScene(settings);
+  if (m.name === "place") out = scene ? ["from", "moving", "one_photo", "frames", "check"] : ["from", "moving", "clip_start", "clip_seconds", "clip_fps", ...(settings.place?.from === "one" ? ["quality", "most_splats", "frames", "check", ...((settings.place.one_photo ?? "as it is") === "as it is" ? ["seed"] : [])] : ["one_photo", ...(settings.place?.walk ? [] : ["frames"])])];
   if (m.name === "finish" && (settings.place?.photos || settings.place?.walk)) out = ["clean"]; // nothing is cut out of a place
   const bones = settings.drive?.follow === "skeleton";
   const talks = settings.drive?.follow === "face";
@@ -210,8 +219,8 @@ export function fitting(m: Manifest, settings: Params): Manifest {
     else if (bones) out.push("model", "fps", "cutter", "timeout_minutes", ownVideo(settings) ? "seed" : "camera");
     else out.push("camera", ...(ownVideo(settings) ? ["model", "seed", "timeout_minutes"] : ["fps"]));
   }
-  if (m.name === "motion") out = talks ? m.settings.map((s) => s.key) : bones ? m.settings.map((s) => s.key).filter((key) => key !== "place") : ["follow", "place"];
-  if ((settings.drive?.source ?? "off") === "off") {
+  if (m.name === "motion") out = talks || scene ? m.settings.map((s) => s.key) : bones ? m.settings.map((s) => s.key).filter((key) => key !== "place") : ["follow", "place"];
+  if ((settings.drive?.source ?? "off") === "off" && !scene) {
     if (m.name === "render") out = ["version", "again"];
     if (m.name === "export") out = ["moving_page", "sequence"];
   }

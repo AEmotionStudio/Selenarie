@@ -349,6 +349,23 @@ files = [
 run = ["scripts/setup-flashworld.sh"]
 
 [[model]]
+id = "neoverse"
+title = "NeoVerse"
+use = "Makes a scene that moves from a short video"
+step = "Place"
+size_gb = 3.5
+licence = "Apache-2.0"
+url = "https://huggingface.co/Yuppie1204/NeoVerse"
+terms = "open"
+note = "Only its reconstructor. It was trained further from Tencent's WorldMirror, whose own licence leaves out the EU, the UK and South Korea. The download is 6 GB and becomes 3.5 GB when it is converted."
+needs = ["places"]
+files = [
+  "stages/place/vendor/NeoVerse/diffsynth/auxiliary_models/worldmirror/models/models/visual_transformer.py",
+  "models/place/neoverse.safetensors",
+]
+run = ["scripts/setup-neoverse.sh"]
+
+[[model]]
 id = "actionmesh"
 title = "ActionMeshV2"
 use = "Makes a splat follow a video"

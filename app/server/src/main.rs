@@ -64,7 +64,7 @@ enum Cmd {
         /// Start from a splat you already have (PLY, SPZ, SOG, SPLAT or KSPLAT), to clean, film and export it.
         #[arg(long)]
         splat: Option<PathBuf>,
-        /// Make a place, such as a room or a garden, from many overlapping photos, a folder of them, or one video of walking through it.
+        /// Make a place, such as a room or a garden, from many overlapping photos, a folder of them, or one video of walking through it. With --set place.moving=true a few seconds of video become a scene that moves
         #[arg(long, num_args = 1.., conflicts_with_all = ["image", "prompt", "splat", "video"])]
         place: Vec<PathBuf>,
         /// Name shown for the job.

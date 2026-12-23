@@ -1,10 +1,12 @@
-import { SplatSkinning, type SplatMesh } from "@sparkjsdev/spark";
+import { PackedSplats, SplatSkinning, type SplatMesh } from "@sparkjsdev/spark";
 
 /** motion/tracked.motion, written by stages/motion: how a few nodes move, and which of them every splat follows. */
 export interface Motion {
   frames: number;
   nodes: number;
   splats: number;
+  /** A scene in which every frame has splats of its own. It has no nodes: the first of a splat's four numbers is its frame, from 1, or 0 when it is always there. */
+  moments?: boolean;
   fps: number;
   /** The box around the whole movement, in world axes. */
   size: [number, number, number];
@@ -32,14 +34,72 @@ export function parseMotion(data: ArrayBuffer): Motion {
 /** How long it takes in seconds. The last frame is shown as long as every other. */
 export const lengthOf = (motion: Motion) => motion.frames / motion.fps;
 
-/** Moves a splat on the graphics card. */
-export class Mover {
+/** What shows a splat as it is at a moment, in seconds from the start. */
+export interface Mover {
+  readonly motion: Motion;
+  show(seconds: number): void;
+  dispose(): void;
+}
+export function moverFor(mesh: SplatMesh, motion: Motion): Mover {
+  // Which splat does what goes by their order in the file.
+  if (mesh.numSplats !== motion.splats) throw new Error("the movement belongs to another version of this splat");
+  return motion.moments ? new Swapper(mesh, motion) : new Bender(mesh, motion);
+}
+
+/** Shows what is always there and what belongs to one frame. The rest is not on the card: there may be millions, and all would be sorted. */
+class Swapper implements Mover {
+  private frame = -1;
+  private rows: Uint32Array;
+  /** Where in `rows` the splats of each frame begin; those that are always there come first. */
+  private starts: number[] = [0];
+  private shown: PackedSplats;
+
+  constructor(private mesh: SplatMesh, readonly motion: Motion) {
+    const whole = mesh.packedSplats!;
+    const { splats, frames, joints } = motion;
+    const sizes = new Array(frames + 1).fill(0);
+    for (let i = 0; i < splats; i++) sizes[joints[4 * i]]++;
+    for (const size of sizes) this.starts.push(this.starts.at(-1)! + size);
+    const next = this.starts.slice();
+    this.rows = new Uint32Array(4 * splats);
+    const from = whole.packedArray!;
+    for (let i = 0; i < splats; i++) {
+      const to = 4 * next[joints[4 * i]]++;
+      for (let k = 0; k < 4; k++) this.rows[to + k] = from[4 * i + k];
+    }
+    // Always as many: the places that a frame does not need stay empty.
+    const most = sizes[0] + Math.max(...sizes.slice(1));
+    const room = Math.ceil(most / 2048) * 2048; // whole rows of the texture
+    this.shown = new PackedSplats({ packedArray: new Uint32Array(4 * room), numSplats: most, splatEncoding: whole.splatEncoding });
+    this.shown.packedArray!.set(this.rows.subarray(0, 4 * sizes[0]));
+    mesh.packedSplats = mesh.splats = this.shown;
+    mesh.numSplats = most;
+    whole.dispose();
+    this.show(0);
+    mesh.updateGenerator();
+  }
+
+  show(seconds: number) {
+    const frame = Math.min(Math.max(Math.floor(seconds * this.motion.fps + 1e-6), 0), this.motion.frames - 1);
+    if (frame === this.frame) return;
+    this.frame = frame;
+    const own = this.rows.subarray(4 * this.starts[frame + 1], 4 * this.starts[frame + 2]);
+    const to = this.shown.packedArray!;
+    to.set(own, 4 * this.starts[1]);
+    to.fill(0, 4 * this.starts[1] + own.length);
+    this.shown.needsUpdate = true;
+    this.mesh.needsUpdate = true;
+  }
+
+  dispose() {} // the mesh ends the splats it holds
+}
+
+/** Moves the parts of a splat on the graphics card. */
+class Bender implements Mover {
   private skinning: SplatSkinning;
   private frame = -1;
 
   constructor(private mesh: SplatMesh, readonly motion: Motion) {
-    // Which splat follows which node goes by their order in the file.
-    if (mesh.numSplats !== motion.splats) throw new Error("the movement belongs to another version of this splat");
     this.skinning = new SplatSkinning({ mesh, numSplats: motion.splats, numBones: motion.nodes });
     this.skinning.skinData.set(motion.joints);
     this.show(0);

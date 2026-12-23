@@ -79,7 +79,7 @@ def write_moving(stage: Stage, motion: dict, splat: Path, about: dict, done: int
     whole = read_ply(splat)
     if moves["splats"] != len(whole):
         raise SystemExit("export: the movement belongs to another version of this splat; run the motion stage again")
-    follow, said = motion.get("params", {}).get("follow", "film"), (stage.optional_result("drive") or {}).get("outputs", {}).get("sound")
+    follow, said = motion["metrics"].get("follow") or motion.get("params", {}).get("follow", "film"), (stage.optional_result("drive") or {}).get("outputs", {}).get("sound")
     sound = stage.job_path(said) if said else None
     if p["moving_page"]:
         out = stage.out_dir / MOVING["moving_page"]
@@ -89,7 +89,7 @@ def write_moving(stage: Stage, motion: dict, splat: Path, about: dict, done: int
             warnings.append("The web page that moves was left out: the splat in it would be an SPZ, and this one is too small or too far away for that.")
         else:
             stage.progress("moving_page", done / steps, f"Writing {out.name}")
-            export_moving.page(out, STAGE_DIR / "player.html", PLAYER, splat, path, job_name(stage), follow, sound)
+            export_moving.page(out, STAGE_DIR / "player.html", PLAYER, splat, path, job_name(stage), follow, sound, about.get("path"))
             outputs["moving_page"] = stage.relative(out)
             done += 1
     if p["sequence"] != "off":
@@ -111,7 +111,15 @@ def main() -> None:
     for name in [*FILES.values(), *MOVING.values()]:
         (stage.out_dir / name).unlink(missing_ok=True)
     shutil.rmtree(stage.out_dir / "_moving", ignore_errors=True)
-    motion = stage.optional_result("motion")
+    (stage.out_dir / "_first.ply").unlink(missing_ok=True)
+    motion, whole = stage.optional_result("motion"), splat
+    if motion and motion["metrics"].get("follow") == "moments":
+        # The files that hold no movement show the scene as it begins, and not all its moments at once.
+        from movelib import at_frame, load
+        from splatlib import read_ply, write_ply
+
+        splat = stage.out_dir / "_first.ply"
+        write_ply(splat, at_frame(read_ply(whole), load(stage.job_path(motion["outputs"]["tracked"]))[0], 0))
     if not (p["moving_page"] or p["sequence"] != "off"):
         motion = None
     wanted = [key for key in FILES if p[key]]
@@ -119,6 +127,7 @@ def main() -> None:
     if warning:
         wanted.remove("spz")
     elif not wanted and not motion:
+        (stage.out_dir / "_first.ply").unlink(missing_ok=True)
         stage.finish({}, {"skipped": True})
         return
     gpu = graphics_card() if {"sog", "page", "collision"} & set(wanted) else None
@@ -150,9 +159,10 @@ def main() -> None:
             raise SystemExit(f"export: {out.name} was not written")
         outputs[key] = stage.relative(out)
     if motion:
-        more, warnings = write_moving(stage, motion, splat, about, len(wanted), steps)
+        more, warnings = write_moving(stage, motion, whole, about, len(wanted), steps)
         outputs |= more
         warning = " ".join(filter(None, [warning, *warnings])) or None
+    (stage.out_dir / "_first.ply").unlink(missing_ok=True)
     stage.finish(outputs, {"bytes": {key: stage.job_path(path).stat().st_size for key, path in outputs.items()}, "warning": warning})
 
 

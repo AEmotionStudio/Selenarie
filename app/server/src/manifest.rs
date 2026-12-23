@@ -343,12 +343,14 @@ impl Manifest {
     /// True when the stage has something to do in a job with these settings, keyed by stage.
     pub fn is_on(&self, params: &Map<String, Value>) -> bool {
         let key = self.switch.as_deref().unwrap_or("enabled");
-        let (stage, key, default) = match self.with.as_ref().and_then(|w| w.split_once('.')) {
-            Some((stage, key)) => (stage, key, Some(&Value::Bool(false))),
-            None => (self.name.as_str(), key, self.setting(key).and_then(|s| s.default.as_ref())),
+        let on = |stage: &str, key: &str, default: Option<&Value>| {
+            let value = params.get(stage).and_then(|p| p.get(key)).or(default);
+            value.is_none_or(|v| !is_off(v))
         };
-        let value = params.get(stage).and_then(|p| p.get(key)).or(default);
-        value.is_none_or(|v| *v != Value::Bool(false) && v.as_str() != Some("off"))
+        match &self.with {
+            Some(with) => with.split(" | ").filter_map(|w| w.split_once('.')).any(|(stage, key)| on(stage, key, Some(&Value::Bool(false)))),
+            None => on(&self.name, key, self.setting(key).and_then(|s| s.default.as_ref())),
+        }
     }
 
     /// The program the stage runs, usually its Python environment.
@@ -554,12 +556,17 @@ pub fn load_all(root: &Path) -> Result<Vec<Manifest>, String> {
     }
     found.sort_by(|a, b| a.order.cmp(&b.order).then_with(|| a.name.cmp(&b.name)));
     for (i, m) in found.iter().enumerate() {
-        let leads = |with: &str| with.split_once('.').is_some_and(|(stage, key)| found[..i].iter().any(|s| s.name == stage && s.switch.as_deref().unwrap_or("enabled") == key && !s.on_by_default()));
-        if m.with.as_deref().is_some_and(|w| !leads(w)) {
-            return Err(format!("{}: with must be stage.setting, the switch of an earlier stage that is off by default", m.name));
+        let off = |s: &Manifest, key: &str| s.setting(key).and_then(|s| s.default.as_ref()).is_some_and(is_off);
+        let leads = |with: &str| with.split_once('.').is_some_and(|(stage, key)| found[..i].iter().any(|s| s.name == stage && off(s, key)));
+        if m.with.as_deref().is_some_and(|w| !w.split(" | ").all(leads)) {
+            return Err(format!("{}: with must be stage.setting, a setting of an earlier stage that is off by default, or several joined by \" | \"", m.name));
         }
     }
     Ok(found)
+}
+
+fn is_off(value: &Value) -> bool {
+    *value == Value::Bool(false) || value.as_str() == Some("off")
 }
 
 #[cfg(test)]
@@ -633,6 +640,9 @@ type = "bool"
         assert!(!drive.on_by_default() && on(&drive, json!({"demo": {"source": "words"}})) && !on(&drive, json!({"demo": {"source": "off"}})));
         let follower = with("with = \"drive.source\"", "").unwrap();
         assert!(!follower.on_by_default() && on(&follower, json!({"drive": {"source": "video"}})) && !on(&follower, json!({"drive": {"source": "off"}})));
+        let either = with("with = \"drive.source | place.moving\"", "").unwrap();
+        assert!(!either.on_by_default() && on(&either, json!({"drive": {"source": "video"}})) && on(&either, json!({"drive": {"source": "off"}, "place": {"moving": true}})));
+        assert!(!on(&either, json!({"place": {"moving": false}})));
         assert!(demo().on_by_default());
         assert!(with("switch = \"nope\"", "").is_err());
         assert!(with("reuse = true", "[pause]\n").is_err());

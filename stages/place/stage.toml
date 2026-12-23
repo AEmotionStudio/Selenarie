@@ -27,6 +27,13 @@ label = "Way through the place"
 kind = "file"
 description = "Camera positions along the way your pictures were taken"
 
+[[outputs]]
+key = "moments"
+file = "moments.npz"
+label = "Moments"
+kind = "data"
+description = "Which splats belong to which moment of a scene that moves"
+
 [[settings]]
 key = "from"
 type = "string"
@@ -34,6 +41,39 @@ default = "many"
 choices = ["many", "one"]
 label = "Made from"
 help = "Set by what you give: many photos or a video, or one photo."
+
+[[settings]]
+key = "moving"
+type = "bool"
+default = false
+label = "Something moves in it"
+help = "Only for a video. Makes a few seconds of it into a scene that moves, seen from about where it was filmed. Without it people and cars that pass are blurred away, and you can walk through the whole place."
+
+[[settings]]
+key = "clip_start"
+type = "float"
+default = 0.0
+min = 0.0
+max = 3600.0
+label = "Start (seconds)"
+help = "Where in your video the moving scene begins."
+
+[[settings]]
+key = "clip_seconds"
+type = "float"
+default = 5.0
+min = 1.0
+max = 10.0
+label = "Length (seconds)"
+help = "Longer clips are made less sharp, because all frames have to fit on the graphics card together."
+
+[[settings]]
+key = "clip_fps"
+type = "int"
+default = 16
+choices = [12, 16, 24]
+label = "Moments per second"
+help = "More is smoother, and makes larger files. With fewer, a longer clip fits at the same sharpness."
 
 [[settings]]
 key = "one_photo"
@@ -53,7 +93,7 @@ default = "standard"
 choices = ["draft", "standard", "fine"]
 label = "Quality"
 help = """
-How long splats are fitted to the pictures.
+How long splats are fitted to the pictures. For a scene that moves: how sharp it is, for clips of about 10, 7 and 3 seconds.
 draft: about a minute. To see whether your pictures will do.
 standard: two to five minutes.
 fine: five to fifteen minutes. Sharper leaves, cloth and far backgrounds.
@@ -119,3 +159,7 @@ when = "from=one + one_photo=all around"
 [[requires]]
 model = "flashworld"
 when = "from=one + one_photo=walk ahead"
+
+[[requires]]
+model = "neoverse"
+when = "moving=true"

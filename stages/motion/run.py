@@ -6,6 +6,7 @@ movement without the long part being done again.
 
 A person made with LHM++ can follow a skeleton instead (skeleton.py): the drive stage then gives the turns of the joints.
 A head made with UIKA moves its face (face.py): the drive stage gives the expressions and the turn of the head.
+A scene made from a video moves by itself: only which splat belongs to which moment is written down.
 """
 
 from __future__ import annotations
@@ -139,6 +140,31 @@ def by_moves(stage: Stage, drive: dict) -> None:
         "follow": follow, "warning": None, "size": [round(float(v), 5) for v in size]})
 
 
+def by_moments(stage: Stage, place: dict) -> None:
+    """A scene made from a video: the place stage wrote down in which frame each splat is there."""
+    finish = stage.previous_result("finish")
+    about = json.loads(stage.job_path(finish["outputs"]["about"]).read_text())
+    stage.progress("tie", 0.1, "Sorting the splats by moment")
+    splat = read_ply(stage.job_path(finish["outputs"]["splat"]))
+    in_file = np.stack([splat.column(c) for c in "xyz"], axis=1).astype(np.float64)
+    with np.load(stage.job_path(place["outputs"]["moments"])) as file:
+        frame, frames, fps = file["frame"], int(file["frames"]), float(file["fps"])
+    if len(frame) != len(splat):  # some were cut away since
+        from scipy.spatial import cKDTree
+
+        whole = read_ply(stage.job_path(place["outputs"]["splat"]))
+        to_today = np.array(about["matrix"], dtype=np.float64).reshape(4, 4).T
+        before = np.stack([whole.column(c) for c in "xyz"], axis=1) * TO_WORLD
+        frame = frame[cKDTree(before).query(carried(in_file * TO_WORLD, np.linalg.inv(to_today)), workers=-1)[1]]
+    low, high = bounds(in_file * TO_WORLD, splat.opacity())
+    size, middle = high - low, (low + high) / 2
+    out = stage.out_dir / "tracked.motion"
+    tracked.save_moments(out, rigs.Moments(frame, frames), fps, size, middle)
+    stage.finish({"tracked": stage.relative(out)}, {
+        "frames": frames, "fps": fps, "seconds": round(frames / fps, 2), "nodes": 0, "splats": len(splat), "follow": "moments", "warning": None,
+        "size": [round(float(v), 5) for v in size]})
+
+
 def device_with(mib: int) -> str:
     """The graphics card when so much of its memory is free; otherwise the work is done without it, which takes longer."""
     import torch
@@ -148,6 +174,9 @@ def device_with(mib: int) -> str:
 
 def main() -> None:
     stage = Stage(STAGE_DIR)
+    place = stage.optional_result("place")
+    if place and "moments" in place["outputs"]:
+        return by_moments(stage, place)
     drive = stage.optional_result("drive")
     if drive is None:
         stage.finish({}, {"skipped": True})

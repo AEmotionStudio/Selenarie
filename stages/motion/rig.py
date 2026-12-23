@@ -41,6 +41,14 @@ class Rig:
     weights: np.ndarray  # (N, INFLUENCES) whole numbers; each row adds up to 255
 
 
+@dataclass
+class Moments:
+    """A scene in which every frame has splats of its own beside those that are always there."""
+
+    frame: np.ndarray  # (N,) the frame a splat belongs to, or -1
+    frames: int
+
+
 def thinned(points: np.ndarray, most: int) -> np.ndarray:
     """Indices of at most about ``most`` points, evenly spread: one for every small cube of space."""
     if len(points) <= most:

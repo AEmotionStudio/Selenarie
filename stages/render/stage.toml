@@ -106,12 +106,13 @@ label = "Frames per second"
 key = "shape"
 type = "string"
 default = "square"
-choices = ["square", "wide", "tall"]
+choices = ["square", "wide", "tall", "as filmed"]
 label = "Picture shape"
 help = """
 square: 1:1.
 wide: 16:9.
-tall: 9:16, for phones."""
+tall: 9:16, for phones.
+as filmed: like the video a moving scene was made from; otherwise wide."""
 
 [[settings]]
 key = "resolution"
