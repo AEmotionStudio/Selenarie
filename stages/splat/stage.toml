@@ -47,12 +47,13 @@ description = "Where every splat of a talking head sits on the face, so that it 
 key = "model"
 type = "string"
 default = "auto"
-choices = ["auto", "idol", "triposplat", "lhmpp", "uika", "reconviagen"]
+choices = ["auto", "idol", "triposplat", "sam3d", "lhmpp", "uika", "reconviagen"]
 label = "Splat model"
 help = """
 auto: the first of these that you have set up.
 idol: Idol. Handles real photos as well as drawn pictures.
 triposplat: TripoSplat. The model Idol was built from.
+sam3d: SAM 3D Objects. For real photos of everyday things, such as cars, animals and furniture: cleaner shapes and more believable hidden sides than Idol, but less exact patterns. For drawings and figures Idol is the better choice.
 lhmpp: LHM++. For people and human-like characters only; takes up to eight photos of the same one. It stands them up in a pose of its own. For non-commercial use.
 uika: UIKA. For the head of a person alone, from one to eight photos of the face. It can talk afterwards. For non-commercial use.
 reconviagen: ReconViaGen. For one object in two to eight photos from different sides. For non-commercial use."""
@@ -95,6 +96,13 @@ label = "Sharper face"
 help = """
 Makes the head a second time from a close-up out of the photo, and puts it on the body. It takes about twice as long.
 Used only when a human or human-like face is found that is small in the photo, as in a full-length picture. Animals keep the head they have, and the back of the head stays as it was."""
+
+[[settings]]
+key = "photo_colours"
+type = "bool"
+default = true
+label = "As light as the photo"
+help = "Only for sam3d, which makes many things darker than they are in the photo. This lightens or darkens the splat until its front fits the photo."
 
 [[settings]]
 key = "steps"
@@ -163,3 +171,7 @@ when = "model=uika"
 [[requires]]
 model = "reconviagen"
 when = "model=reconviagen"
+
+[[requires]]
+model = "sam3d"
+when = "model=sam3d"

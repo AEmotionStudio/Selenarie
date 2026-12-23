@@ -193,6 +193,8 @@ export const sameVideo = (settings: Params) => ownVideo(settings) && !!settings.
 export const PEOPLE = "lhmpp";
 export const HEADS = "uika";
 export const SIDES = "reconviagen";
+/** For one real thing in a photo; it has none of the settings of Idol. */
+export const THINGS = "sam3d";
 export const MOST_PHOTOS = 8;
 /** How many photos make a place, at the least and at the most. */
 export const FEWEST_OF_PLACE = 8;
@@ -204,8 +206,8 @@ export function fitting(m: Manifest, settings: Params): Manifest {
   if (m.name === "cutout" && !isVideo(settings.cutout?.image)) out = ["start"];
   if (m.name === "splat") {
     const model = settings.splat?.model;
-    const own = ["gaussians", "framing", "sharper_face", "steps", "guidance"];
-    out = model === PEOPLE ? [...own, "seed"] : model === HEADS ? [...own, "stance", "seed"] : model === SIDES ? [...own, "stance"] : ["stance"];
+    const own = ["gaussians", "framing", "sharper_face", "steps", "guidance", "photo_colours"];
+    out = model === PEOPLE ? [...own, "seed"] : model === HEADS ? [...own, "stance", "seed"] : model === SIDES ? [...own, "stance"] : model === THINGS ? [...own.slice(0, -1), "stance"] : ["stance", "photo_colours"];
   }
   const scene = isScene(settings);
   if (m.name === "place") out = scene ? ["from", "moving", "one_photo", "frames", "check"] : ["from", "moving", "clip_start", "clip_seconds", "clip_fps", ...(settings.place?.from === "one" ? ["quality", "most_splats", "frames", "check", ...((settings.place.one_photo ?? "as it is") === "as it is" ? ["seed"] : [])] : ["one_photo", ...(settings.place?.walk ? [] : ["frames"])])];

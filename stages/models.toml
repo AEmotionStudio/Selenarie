@@ -171,6 +171,31 @@ downloads = [
 ]
 
 [[model]]
+id = "sam3d"
+title = "SAM 3D Objects"
+use = "Makes the splat from one photo of a real, everyday thing; cleaner hidden sides than Idol, less exact patterns"
+step = "Splat"
+size_gb = 4.8
+licence = "SAM License"
+url = "https://huggingface.co/facebook/sam-3d-objects"
+terms = "conditions"
+note = "Meta's SAM licence allows commercial use, but forbids some uses, such as military ones, and passes on to whoever gets the model from you. The weights come from an open copy that carries the same licence. The download is 13 GB, of which 4.8 GB are kept."
+files = [
+  "stages/sam3d/vendor/sam-3d-objects/sam3d_objects/pipeline/inference_pipeline_pointmap.py",
+  "stages/sam3d/vendor/utils3d/.whole",
+  "models/sam3d/pipeline.yaml",
+  "models/sam3d/depth.safetensors",
+  "models/sam3d/dinov2.safetensors",
+  "models/sam3d/shape.safetensors",
+  "models/sam3d/surface.safetensors",
+  "models/sam3d/shape_decoder.safetensors",
+  "models/sam3d/splats.safetensors",
+]
+run = ["scripts/setup-sam3d.sh"]
+env = "stages/sam3d/.venv"
+env_gb = 5.7
+
+[[model]]
 id = "lhmpp"
 title = "LHM++"
 use = "Makes the splat of a person or human-like character, from one to eight photos"

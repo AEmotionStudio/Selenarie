@@ -48,8 +48,16 @@ def small(cutout) -> np.ndarray:
     return np.asarray(area.resize((CELLS, CELLS), Image.Resampling.BOX), dtype=np.float32) / 255
 
 
-def unlike(points: np.ndarray, colour: np.ndarray, axes: np.ndarray, photo: np.ndarray) -> float:
-    """How different the object looks along these axes (right, up, towards the camera) from a ``small`` photo."""
+def axes_of(yaw: float, pitch: float) -> np.ndarray:
+    """Right, up and towards the camera, for a camera at these angles."""
+    z = np.array(camera_at(yaw, pitch, 1.0))
+    x = np.cross([0.0, 1.0, 0.0], z)
+    x /= np.linalg.norm(x)
+    return np.stack([x, np.cross(z, x), z])
+
+
+def seen_along(points: np.ndarray, colour: np.ndarray, axes: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The colour in every cell of a small picture of the object along these axes, and which cells it covers."""
     seen = points @ (axes * [[1], [-1], [1]]).T
     low, high = np.percentile(seen[:, :2], [0.1, 99.9], axis=0)
     span = max(float((high - low).max()), 1e-9)
@@ -60,18 +68,25 @@ def unlike(points: np.ndarray, colour: np.ndarray, axes: np.ndarray, photo: np.n
     np.maximum.at(top, at, near)
     skin = near > top[at] - 0.03 * span
     count = np.bincount(at[skin], minlength=CELLS * CELLS)
-    here, there = count > 0, photo[..., 3].ravel() > 0.5
+    total = np.stack([np.bincount(at[skin], colour[skin, i], CELLS * CELLS) for i in range(3)], axis=1)
+    return total / np.maximum(count, 1)[:, None], count > 0
+
+
+def unlike(points: np.ndarray, colour: np.ndarray, axes: np.ndarray, photo: np.ndarray) -> float:
+    """How different the object looks along these axes from a ``small`` photo."""
+    mean, here = seen_along(points, colour, axes)
+    there = photo[..., 3].ravel() > 0.5
     both = here & there
     if not both.any():
         return 9.0
-    mean = np.stack([np.bincount(at[skin], colour[skin, i], CELLS * CELLS) for i in range(3)], axis=1)[both] / count[both, None]
-    return float(np.abs(mean - photo.reshape(-1, 4)[both, :3]).mean()) + 0.5 * float(1 - both.sum() / (here | there).sum())
+    return float(np.abs(mean[both] - photo.reshape(-1, 4)[both, :3]).mean()) + 0.5 * float(1 - both.sum() / (here | there).sum())
 
 
-def front(splat: Splat, cutouts: list, turns: list) -> dict[str, float]:
+def front(splat: Splat, cutouts: list, turns: list, yaws=YAWS) -> dict[str, float]:
     """Where the first photo was taken from. The model puts objects upright, but turned as it likes.
 
-    ``turns`` says how the photos were taken relative to each other, so all of them together decide on one angle."""
+    ``turns`` says how the photos were taken relative to each other, so all of them together decide on one angle.
+    ``yaws``: where to look for it, when the model knows about where it is."""
     solid = np.random.default_rng(0).permutation(np.flatnonzero(headlib.solid_ones(splat)))[:20000]
     points, colour = splat.points()[solid].astype(np.float64), headlib.colours(splat)[solid]
     flip, turns = np.diag([1.0, -1.0, -1.0]), np.asarray(turns, dtype=np.float64)
@@ -79,13 +94,10 @@ def front(splat: Splat, cutouts: list, turns: list) -> dict[str, float]:
     photos = [small(cutout) for cutout in cutouts]
 
     def off(yaw: float, pitch: float) -> float:
-        z = np.array(camera_at(yaw, pitch, 1.0))
-        x = np.cross([0.0, 1.0, 0.0], z)
-        x /= np.linalg.norm(x)
-        axes = np.stack([x, np.cross(z, x), z])
+        axes = axes_of(yaw, pitch)
         return float(np.mean([unlike(points, colour, step @ axes, photo) for step, photo in zip(steps, photos)]))
 
-    best = min((off(yaw, pitch), yaw, pitch) for yaw in YAWS for pitch in PITCHES)
+    best = min((off(yaw, pitch), yaw, pitch) for yaw in yaws for pitch in PITCHES)
     for step in (6.0, 3.0, 1.5):
         for _ in range(4):
             _, yaw, pitch = best

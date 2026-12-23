@@ -1,5 +1,5 @@
 """Splat stage: a cut-out object -> a Gaussian splat (Idol or TripoSplat on the project's ComfyUI, LHM++ for people,
-UIKA for heads that can talk, or ReconViaGen for objects in several photos).
+UIKA for heads that can talk, ReconViaGen for objects in several photos, or SAM 3D Objects for real things).
 
 The first two share one design and ComfyUI's own TripoSplat nodes. The picture is framed
 here and not by ComfyUI's node, which always frames closely: Idol wants more room.
@@ -18,6 +18,7 @@ import facelib  # noqa: E402
 import headlib  # noqa: E402
 import peoplelib  # noqa: E402
 import reconlib  # noqa: E402
+import samlib  # noqa: E402
 from comfylib import Comfy, need_model, newest  # noqa: E402
 from splatlib import Splat, decode_camera, read_ply, write_ply  # noqa: E402
 from stagelib import Stage  # noqa: E402
@@ -32,6 +33,7 @@ MODELS = {"idol": ("Idol", "idol_fp16.safetensors", "idol_decoder_fp16.safetenso
           "triposplat": ("TripoSplat", "triposplat_fp16.safetensors", "triposplat_vae_decoder_fp16.safetensors")}
 HEAD_SPLATS = 262144  # more make the head denser, not sharper
 NOT_CUT_OUT = "splat: the picture has no transparent background; switch the cut-out on"
+ONE_PHOTO = "Only your first photo was used: this model takes one. For several photos choose reconviagen, or lhmpp for a person."
 LABELS = {"unet": "Loading the splat model", "vision": "Loading the picture reader", "look": "Reading the picture", "sample": "Shaping the splat",
           "decode": "Making the splats", "save": "Saving the splat"}
 HEAD_LABELS = {**LABELS, "look": "Reading the head", "sample": "Shaping the head", "decode": "Making the head's splats", "save": "Saving the head"}
@@ -165,6 +167,21 @@ def one_object(stage: Stage, cutout) -> None:
                  {"model": "reconviagen", **facts, "camera": {k: round(v, 4) for k, v in facts["camera"].items()}, "photos": len(pictures), "warning": warning})
 
 
+def real_thing(stage: Stage, cutout) -> None:
+    """SAM 3D Objects: it looks at the whole photo, not only at what was cut out."""
+    p = stage.params
+    cut = stage.optional_result("cutout")
+    picture = samlib.shown(cutout, own_transparency=not cut or bool(cut["metrics"].get("own_transparency", True)))
+    if picture is None:
+        raise SystemExit("splat: the cut-out is empty; there is nothing to make a splat of")
+    samlib.faded(picture).save(stage.out_dir / "seen.png")
+    stage.require_free_gpu("load", needed_mib=samlib.NEEDS)
+    out = stage.out_dir / "raw.ply"
+    facts = samlib.make(stage, picture, cutout, int(p["seed"]), p["photo_colours"], out, int(p["timeout_minutes"]))
+    stage.finish({"splat": stage.relative(out), "seen": stage.relative(stage.out_dir / "seen.png")},
+                 {"model": "sam3d", **facts, "camera": {k: round(v, 4) for k, v in facts["camera"].items()}, "warning": ONE_PHOTO if views_of(stage) else None})
+
+
 def person(stage: Stage, cutout) -> None:
     """LHM++: every photo is one more look at the same person."""
     p = stage.params
@@ -210,6 +227,8 @@ def main() -> None:
         return head(stage, cutout)
     if choice == "reconviagen":
         return one_object(stage, cutout)
+    if choice == "sam3d":
+        return real_thing(stage, cutout)
     title, unet, decoder = MODELS[choice]
     framing = p["framing"]
     seen = framed(cutout, MARGINS[framing])
@@ -255,7 +274,7 @@ def main() -> None:
             "Set Room around the object to roomy, or try another seed." if framing == "close" else "Try another seed.")
         stage.log(warning)
     if ignored:
-        warning = (warning + " " if warning else "") + "Only your first photo was used: this model takes one. For several photos choose reconviagen, or lhmpp for a person."
+        warning = (warning + " " if warning else "") + ONE_PHOTO
     stage.finish({"splat": stage.relative(out), "seen": stage.relative(stage.out_dir / "seen.png")},
                  {"model": choice, "splats": len(splat), "camera": {k: round(v, 4) for k, v in camera.items()}, "framing": framing, "head": fit, "warning": warning})
 
