@@ -1,19 +1,16 @@
 """ComfyUI graphs for the openly licensed picture models. Shared by the stages that draw.
 
-FLUX.2 klein 4B (Apache-2.0) draws from words and redraws a picture as asked.
+FLUX.2 klein 4B is not here: Selenarie runs it itself (kleinlib.py).
 MOSS-Image (Apache-2.0) draws from words only: its edit add-on was tried for
 turnarounds and normal maps and did not keep to the picture.
 
-Both graphs follow ComfyUI's own templates and save one PNG named after ``prefix``.
+The graphs follow ComfyUI's own templates and save one PNG named after ``prefix``.
 """
 
 from __future__ import annotations
 
 from modelfiles import find_model, need_model
 
-KLEIN = {"unet": ("diffusion_models", "flux-2-klein-4b-fp8.safetensors"),
-         "clip": ("text_encoders", "qwen_3_4b_fp4_flux2.safetensors"),
-         "vae": ("vae", "flux2-vae.safetensors")}
 MOSS = {"unet": ("diffusion_models", "moss_image_sft_int8_convrot.safetensors"),
         "clip": ("text_encoders", "qwen3.5_9b_int8_convrot.safetensors"),
         "vae": ("vae", "flux2-vae.safetensors")}
@@ -30,10 +27,6 @@ def find(stage_name: str, files: dict[str, tuple[str, str]], source: str) -> dic
     return {key: need_model(stage_name, folder, name, source) for key, (folder, name) in files.items()}
 
 
-def klein_models(stage_name: str) -> dict[str, str]:
-    return find(stage_name, KLEIN, "FLUX.2 klein 4B")
-
-
 def moss_models(stage_name: str) -> dict[str, str]:
     return find(stage_name, MOSS, "MOSS-Image")
 
@@ -46,30 +39,6 @@ def _builder():
         return [node_id, 0]
 
     return graph, node
-
-
-def klein_workflow(models: dict[str, str], prompt: str, seed: int, size: int, prefix: str, image: str | None = None) -> dict:
-    """A square picture from words, or ``image`` (a file in ComfyUI's input folder) redrawn as ``prompt`` asks."""
-    graph, node = _builder()
-    size = size // 16 * 16
-    model = node("unet", "UNETLoader", unet_name=models["unet"], weight_dtype="default")
-    clip = node("clip", "CLIPLoader", clip_name=models["clip"], type="flux2", device="default")
-    vae = node("vae", "VAELoader", vae_name=models["vae"])
-    positive = node("encode", "CLIPTextEncode", clip=clip, text=prompt)
-    negative = node("nothing", "ConditioningZeroOut", conditioning=positive)
-    if image:
-        scaled = node("scaled", "ImageScaleToTotalPixels", image=node("photo", "LoadImage", image=image),
-                      upscale_method="lanczos", megapixels=1.0, resolution_steps=16)
-        latent = node("reference", "VAEEncode", pixels=scaled, vae=vae)
-        positive = node("positive", "ReferenceLatent", conditioning=positive, latent=latent)
-        negative = node("negative", "ReferenceLatent", conditioning=negative, latent=latent)
-    sampled = node("sample", "SamplerCustomAdvanced", noise=node("noise", "RandomNoise", noise_seed=seed),
-                   guider=node("guider", "CFGGuider", model=model, positive=positive, negative=negative, cfg=1.0),
-                   sampler=node("sampler", "KSamplerSelect", sampler_name="euler"),
-                   sigmas=node("sigmas", "Flux2Scheduler", steps=4, width=size, height=size),
-                   latent_image=node("empty", "EmptyFlux2LatentImage", width=size, height=size, batch_size=1))
-    node("save", "SaveImageAdvanced", images=node("decode", "VAEDecode", samples=sampled, vae=vae), filename_prefix=prefix, **PNG)
-    return graph
 
 
 def qwen_models(stage_name: str) -> dict[str, str]:

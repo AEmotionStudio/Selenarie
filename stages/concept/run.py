@@ -1,4 +1,4 @@
-"""Concept stage: a description -> a picture (Qwen-Image 2.1, MOSS-Image or FLUX.2 klein 4B on the project's ComfyUI).
+"""Concept stage: a description -> a picture (FLUX.2 klein 4B, or Qwen-Image 2.1 and MOSS-Image on the project's ComfyUI).
 
 The splat models take only a picture. A job started from words gets its picture here,
 and every later stage treats it like a photo.
@@ -9,12 +9,14 @@ from __future__ import annotations
 import json
 import shutil
 import sys
+import time
 from pathlib import Path
 
 STAGE_DIR = Path(__file__).resolve().parent
 
 sys.path.insert(0, str(STAGE_DIR.parent))
 import drawlib  # noqa: E402
+import kleinlib  # noqa: E402
 from comfylib import Comfy, newest  # noqa: E402
 from modelfiles import find_model, need_model  # noqa: E402
 from stagelib import Stage  # noqa: E402
@@ -80,6 +82,24 @@ def build_workflow(p: dict, prompt: str, models: dict[str, str]) -> dict:
     return g
 
 
+def with_klein(stage: Stage, prompt: str, out_path: Path) -> dict[str, str]:
+    """Draws the picture without ComfyUI. Returns the names of the model's files."""
+    p = stage.params
+    files = kleinlib.files("concept")
+    stage.require_free_gpu("start", kleinlib.needs(int(p["resolution"])))
+    end = time.monotonic() + 60 * int(p["timeout_minutes"])
+
+    def report(word: str, share: float) -> None:
+        if time.monotonic() > end:
+            raise SystemExit(f"concept: gave up after {p['timeout_minutes']} minutes")
+        stage.progress("work", round(share, 3), word)
+
+    klein = kleinlib.Klein("concept", [prompt], files, lambda word, share: report(word, 0.7 * share))
+    klein(prompt, int(p["seed"]), int(p["resolution"]), report=lambda word, share: report(f"Drawing the picture{word and ': ' + word}", 0.7 + 0.3 * share),
+          last=True).save(out_path)
+    return {key: path.name for key, path in files.items()}
+
+
 def main() -> None:
     stage = Stage(STAGE_DIR)
     p = stage.params
@@ -92,12 +112,15 @@ def main() -> None:
 
     prompt = full_prompt(p)
     choice = stage.model_choice("model")
+    out_path = stage.out_dir / "image.png"
+    if choice == "flux-klein-4b":
+        stage.log(f"prompt: {prompt}")
+        models = with_klein(stage, prompt, out_path)
+        stage.finish({"image": stage.relative(out_path)}, {"prompt": prompt, "seed": int(p["seed"]), "model": choice, "models": models})
+        return
     if choice == "moss-image":
         models = drawlib.moss_models("concept")
         workflow = drawlib.moss_workflow(models, prompt, int(p["seed"]), int(p["resolution"]), "concept")
-    elif choice == "flux-klein-4b":
-        models = drawlib.klein_models("concept")
-        workflow = drawlib.klein_workflow(models, prompt, int(p["seed"]), int(p["resolution"]), "concept")
     else:
         models = {"clip": need_model("concept", "text_encoders", TEXT_ENCODER, SOURCE),
                   "vae": need_model("concept", "vae", VAE, SOURCE)}
@@ -126,7 +149,6 @@ def main() -> None:
         source = newest(comfy.dirs["output"], "concept", ".png")
         if source is None:
             raise SystemExit("concept: ComfyUI finished but wrote no picture")
-        out_path = stage.out_dir / "image.png"
         # Qwen-Image's decoder adds an alpha channel of noise around solid; later stages would
         # take it for a background that is already transparent.
         with Image.open(source) as opened:

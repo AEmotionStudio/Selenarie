@@ -4,6 +4,7 @@ From https://github.com/VAST-AI-Research/TripoSplat (model.py), commit d8db9e018
 Copyright (c) 2026 VAST, MIT licence: see triposplat.LICENSE beside this file. Changed here:
 - the background remover and the function that builds their splat object are left out;
 - the VAE reader also takes ComfyUI's file, which names the same numbers differently;
+- the VAE's blocks reuse memory where they can;
 - the turning frequencies are applied in 32 bits;
 - the octree draws its random numbers from a generator on the processor, all rows at once, so that a seed gives the
   same splat on every card. `sample_probs` is from ComfyUI (comfy/ldm/triposplat/vae.py, GPL-3.0).
@@ -198,8 +199,9 @@ class Flux2ResnetBlock(nn.Module):
         self.conv_shortcut = nn.Conv2d(in_channels, out_channels, 1, 1, 0) if use_shortcut else None
 
     def forward(self, x):
-        h = F.silu(self.norm1(x))
-        h = F.silu(self.norm2(self.conv1(h)))
+        h = F.silu(self.norm1(x), inplace=True)
+        h = self.conv1(h)
+        h = F.silu(self.norm2(h), inplace=True)
         h = self.conv2(h)
         return h + (self.conv_shortcut(x) if self.conv_shortcut is not None else x)
 
@@ -264,22 +266,21 @@ class Flux2Encoder(nn.Module):
         return self.conv_out(F.silu(self.conv_norm_out(x)))
 
 
-def _diffusers_name(k: str, v: torch.Tensor):
-    """The name and shape that a number of the encoder has in diffusers' files, when it comes from Black Forest Labs' or ComfyUI's."""
-    m = re.match(r"encoder\.down\.(\d+)\.block\.(\d+)\.(.+)", k)
+def diffusers_name(k: str, v: torch.Tensor):
+    """The name and shape that a number of the VAE has in diffusers' files, when it comes from Black Forest Labs' or ComfyUI's."""
+    m = re.match(r"(encoder|decoder)\.(down|up)\.(\d+)\.(block|downsample|upsample)\.(.+)", k)
     if m:
-        return f"encoder.down_blocks.{m[1]}.resnets.{m[2]}.{m[3].replace('nin_shortcut', 'conv_shortcut')}", v
-    m = re.match(r"encoder\.down\.(\d+)\.downsample\.(.+)", k)
+        half, way, level, part, rest = m.groups()
+        block = f"{half}.{way}_blocks.{3 - int(level) if way == 'up' else level}"  # theirs counts the way up from the end
+        return f"{block}.resnets.{rest.replace('nin_shortcut', 'conv_shortcut')}" if part == "block" else f"{block}.{part}rs.0.{rest}", v
+    m = re.match(r"(encoder|decoder)\.mid\.block_([12])\.(.+)", k)
     if m:
-        return f"encoder.down_blocks.{m[1]}.downsamplers.0.{m[2]}", v
-    m = re.match(r"encoder\.mid\.block_([12])\.(.+)", k)
+        return f"{m[1]}.mid_block.resnets.{int(m[2]) - 1}.{m[3]}", v
+    m = re.match(r"(encoder|decoder)\.mid\.attn_1\.(norm|q|k|v|proj_out)\.(weight|bias)", k)
     if m:
-        return f"encoder.mid_block.resnets.{int(m[1]) - 1}.{m[2]}", v
-    m = re.match(r"encoder\.mid\.attn_1\.(norm|q|k|v|proj_out)\.(weight|bias)", k)
-    if m:
-        name = {"norm": "group_norm", "q": "to_q", "k": "to_k", "v": "to_v", "proj_out": "to_out.0"}[m[1]]
-        return f"encoder.mid_block.attentions.0.{name}.{m[2]}", v.flatten(1) if v.dim() == 4 else v
-    return k.replace("encoder.norm_out.", "encoder.conv_norm_out.").replace("encoder.quant_conv.", "quant_conv."), v
+        name = {"norm": "group_norm", "q": "to_q", "k": "to_k", "v": "to_v", "proj_out": "to_out.0"}[m[2]]
+        return f"{m[1]}.mid_block.attentions.0.{name}.{m[3]}", v.flatten(1) if v.dim() == 4 else v
+    return re.sub(r"^(?:encoder|decoder)\.((?:post_)?quant_conv\.)", r"\1", re.sub(r"^(encoder|decoder)\.norm_out\.", r"\1.conv_norm_out.", k)), v
 
 
 class Flux2VAEEncoder(nn.Module):
@@ -296,7 +297,7 @@ class Flux2VAEEncoder(nn.Module):
             # Skip the decoder half of a full Flux2-VAE ckpt — we only need the encoder.
             if k.startswith(("decoder.", "post_quant_conv.")):
                 continue
-            k, v = _diffusers_name(k, v)
+            k, v = diffusers_name(k, v)
             # Comfy / diffusers-style naming → our flattened naming.
             m = re.match(r"encoder\.down_blocks\.(\d+)\.resnets\.(\d+)\.(.+)", k)
             if m:

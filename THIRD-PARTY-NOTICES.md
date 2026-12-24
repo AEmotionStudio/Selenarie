@@ -10,7 +10,9 @@ Selenarie itself is under the GNU General Public License, version 3 ([LICENSE](L
 | YuNet, a face finder by Shiqi Yu, from [OpenCV Zoo](https://github.com/opencv/opencv_zoo) | `stages/assets` | MIT, see [face_detection_yunet.LICENSE](stages/assets/face_detection_yunet.LICENSE) |
 | The networks of [TripoSplat](https://github.com/VAST-AI-Research/TripoSplat), by VAST, which Idol shares. With changes, named at the top of the file. | `stages/native/triposplat.py` | MIT, see [triposplat.LICENSE](stages/native/triposplat.LICENSE) |
 | [BiRefNet](https://github.com/ZhengPeng7/BiRefNet), by Peng Zheng and others, as written for [ComfyUI](https://github.com/comfyanonymous/ComfyUI). With changes, named at the top of the file. | `stages/native/birefnet.py` | GPL-3.0 (ComfyUI) and MIT, see [birefnet.LICENSE](stages/native/birefnet.LICENSE) |
-| How ComfyUI gets from noise to a splat: its steps, its random draws and its limits | `stages/idollib.py`, `stages/native/triposplat.py` | GPL-3.0 |
+| The networks of [FLUX.2](https://github.com/black-forest-labs/flux2) klein, by Black Forest Labs, and of Qwen3, from [transformers](https://github.com/huggingface/transformers) by Hugging Face, written after [ComfyUI](https://github.com/comfyanonymous/ComfyUI). With changes, named at the top of the file. | `stages/native/flux2.py` | GPL-3.0 (ComfyUI) and Apache-2.0, see [flux2.LICENSE](stages/native/flux2.LICENSE) |
+| How [Qwen3](https://huggingface.co/Qwen/Qwen3-4B) splits text into tokens, by Alibaba Cloud | `stages/assets/qwen_merges.txt` | Apache-2.0, see [qwen_merges.LICENSE](stages/assets/qwen_merges.LICENSE) |
+| How ComfyUI gets from noise to a splat or a picture: its steps, its random draws and its limits | `stages/idollib.py`, `stages/kleinlib.py`, `stages/native/triposplat.py`, `stages/native/packed.py` | GPL-3.0 |
 
 ## Built into the page
 

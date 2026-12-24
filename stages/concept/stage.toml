@@ -62,7 +62,7 @@ default = 1024
 min = 512
 max = 2048
 label = "Picture size"
-help = "Width and height of the picture in pixels. Later stages work at 1024 or less, so larger mostly costs time."
+help = "Width and height of the picture in pixels. Later stages work at 1024 or less, so larger mostly costs time. With FLUX.2 klein 4B it also takes more of the graphics card: about 6.5 GB at 1024, and 9 GB at 2048."
 
 [[settings]]
 key = "seed"

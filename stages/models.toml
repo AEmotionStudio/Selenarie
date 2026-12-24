@@ -64,7 +64,6 @@ url = "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B"
 terms = "open"
 sets = ["commercial"]
 files = [
-  "stages/comfy/ComfyUI/main.py",
   "comfy:diffusion_models/flux-2-klein-4b-fp8.safetensors",
   "comfy:text_encoders/qwen_3_4b_fp4_flux2.safetensors",
   "comfy:vae/flux2-vae.safetensors",
@@ -74,9 +73,6 @@ downloads = [
   { repo = "Comfy-Org/Flux-2-Klein-4B", revision = "5b3abca5c0dc1ecd4eaf3340868d09063fc1c965", file = "split_files/text_encoders/qwen_3_4b_fp4_flux2.safetensors", sha256 = "3eab03a77adb0ee5304a4e677d5c10ac22f9049c1d7c894adca4f8bb39206ca8", to = "text_encoders" },
   { repo = "Comfy-Org/Flux-2-Klein-4B", revision = "5b3abca5c0dc1ecd4eaf3340868d09063fc1c965", file = "split_files/vae/flux2-vae.safetensors", sha256 = "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3", to = "vae" },
 ]
-run = ["scripts/setup-comfy.sh"]
-env = "stages/comfy/.venv"
-env_gb = 7.1
 
 [[model]]
 id = "moss-image"

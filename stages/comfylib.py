@@ -114,13 +114,11 @@ class Comfy:
         self.log.close()
 
     def run(self, workflow: dict, labels: dict[str, str], weights: dict[str, float], timeout_minutes: int,
-            expected_seconds: float = 120.0, part: tuple[float, float] = (0.0, 1.0)) -> dict:
-        """Submit a workflow and wait for it, reporting live progress. Returns its history entry.
-
-        ``part`` is the stretch of the stage's progress this workflow stands for, when it is one of several."""
+            expected_seconds: float = 120.0) -> dict:
+        """Submit a workflow and wait for it, reporting live progress. Returns its history entry."""
         stage = self.stage
         client_id = uuid.uuid4().hex
-        watcher = ProgressWatcher(stage, self.base, client_id, workflow, labels, weights, part)
+        watcher = ProgressWatcher(stage, self.base, client_id, workflow, labels, weights)
         watcher.start()
         watcher.connected.wait(timeout=10)
         try:
@@ -159,7 +157,7 @@ class Comfy:
                 if not watcher.is_alive() and now - last_report >= 15:
                     last_report = now
                     # Fallback when the live connection is lost: elapsed time against a rough expectation.
-                    stage.progress("work", part[0] + (part[1] - part[0]) * min(0.9, 0.05 + (now - started) / expected_seconds), f"Working ({int(now - started)} s)")
+                    stage.progress("work", min(0.9, 0.05 + (now - started) / expected_seconds), f"Working ({int(now - started)} s)")
                 time.sleep(2.0)
         finally:
             watcher.stopped.set()
@@ -169,9 +167,8 @@ class ProgressWatcher(threading.Thread):
     """Follows ComfyUI's websocket and reports which node is running and how far along it is."""
 
     def __init__(self, stage: Stage, base: str, client_id: str, workflow: dict,
-                 labels: dict[str, str], weights: dict[str, float], part: tuple[float, float] = (0.0, 1.0)) -> None:
+                 labels: dict[str, str], weights: dict[str, float]) -> None:
         super().__init__(daemon=True)
-        self.part = part
         self.stage = stage
         self.url = base.replace("http://", "ws://") + f"/ws?clientId={client_id}"
         self.labels = labels
@@ -233,7 +230,7 @@ class ProgressWatcher(threading.Thread):
             return
         finished = sum(self.weights.get(n, 0.0) for n in self.done)
         running = self.weights.get(self.current or "", 0.0) * part
-        fraction = self.part[0] + (self.part[1] - self.part[0]) * (0.05 + 0.9 * min(1.0, (finished + running) / self.total))
+        fraction = 0.05 + 0.9 * min(1.0, (finished + running) / self.total)
         key = (int(fraction * 100), self.label)
         if key != self._last:
             self._last = key

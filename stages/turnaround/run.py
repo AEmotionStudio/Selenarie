@@ -1,4 +1,4 @@
-"""Turnaround stage: one cut-out person -> the sides the photo does not show (FLUX.2 klein 4B on the project's ComfyUI).
+"""Turnaround stage: one cut-out person -> the sides the photo does not show (FLUX.2 klein 4B).
 
 LHM++ makes better people from several photos, and most users have one. klein turns the camera well, one view at a
 time. It first draws the person straight from the front, whatever the angle of the photo, and the other sides from
@@ -11,14 +11,13 @@ clean sides, and the four in between add nothing but a face a little further fro
 
 from __future__ import annotations
 
-import shutil
 import sys
+import time
 from pathlib import Path
 
 STAGE_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(STAGE_DIR.parent))
-import drawlib  # noqa: E402
-from comfylib import Comfy, newest  # noqa: E402
+import kleinlib  # noqa: E402
 from stagelib import Stage  # noqa: E402
 
 SIZE = 1024
@@ -46,7 +45,7 @@ SIDES = {"back": ["back"], "around": ["left", "back", "right"],
          "all": ["front-left", "left", "back-left", "back", "back-right", "right", "front-right"]}
 DRAWN = 0.8  # how far the stage is when the cutting begins
 EMPTY = 0.01
-LABELS = {"unet": "Loading the drawing model", "clip": "Loading the text encoder"}
+LOADED = 0.3  # of that, how far it is when the drawing begins
 
 
 def order_of(wanted: list[str]) -> list[str]:
@@ -69,34 +68,32 @@ def on_white(cutout):
 
 
 def draw(stage: Stage, photo, wanted: list[str]) -> dict:
-    from PIL import Image, ImageOps
+    from PIL import ImageOps
 
-    models = drawlib.klein_models("turnaround")
-    stage.require_free_gpu("start")
-    work = stage.out_dir / "_comfy"
-    shutil.rmtree(work, ignore_errors=True)
-    stage.progress("start", 0.0, "Starting ComfyUI")
-    comfy, drawn = Comfy(stage, work, stage.out_dir / "comfy.log"), {"photo": photo}
-    todo = order_of(wanted)
-    try:
-        comfy.wait_ready()
-        for i, view in enumerate(todo):
-            prompt, source, mirrored = VIEWS[view]
-            shown = ImageOps.mirror(drawn[source]) if mirrored else drawn[source]
-            shown.save(comfy.dirs["input"] / f"{view}.png")
-            say = f"Drawing the person from the {view.replace('-', ' ')}"
-            comfy.run(drawlib.klein_workflow(models, prompt + KEEP, int(stage.params["seed"]), SIZE, f"{view}-drawn", f"{view}.png"),
-                      {**LABELS, "sample": say, "decode": say}, {"UNETLoader": 4.0, "CLIPLoader": 4.0}, int(stage.params["timeout_minutes"]),
-                      expected_seconds=10.0, part=(DRAWN * i / len(todo), DRAWN * (i + 1) / len(todo)))
-            made = newest(comfy.dirs["output"], f"{view}-drawn", ".png")
-            if made is None:
-                raise SystemExit(f"turnaround: ComfyUI finished but wrote no picture of the {view} side")
-            with Image.open(made) as opened:
-                picture = opened.convert("RGB")
-            drawn[view] = ImageOps.mirror(picture) if mirrored else picture
-    finally:
-        comfy.stop()
-    shutil.rmtree(work, ignore_errors=True)
+    files, todo = kleinlib.files("turnaround"), order_of(wanted)
+    stage.require_free_gpu("start", kleinlib.needs(SIZE))
+    end = 0.0
+
+    def report(word: str, share: float) -> None:
+        if time.monotonic() > end:
+            raise SystemExit(f"turnaround: gave up after {stage.params['timeout_minutes']} minutes")
+        stage.progress("work", round(DRAWN * share, 3), word)
+
+    def begin() -> None:
+        nonlocal end
+        end = time.monotonic() + 60 * int(stage.params["timeout_minutes"])
+
+    begin()
+    klein = kleinlib.Klein("turnaround", [VIEWS[view][0] + KEEP for view in todo], files, lambda word, share: report(word, LOADED * share))
+    drawn = {"photo": photo}
+    for i, view in enumerate(todo):
+        begin()
+        prompt, source, mirrored = VIEWS[view]
+        say = f"Drawing the person from the {view.replace('-', ' ')}"
+        picture = klein(prompt + KEEP, int(stage.params["seed"]), SIZE, ImageOps.mirror(drawn[source]) if mirrored else drawn[source],
+                        lambda word, share: report(f"{say}{word and ': ' + word}", LOADED + (1 - LOADED) * (i + share) / len(todo)))
+        drawn[view] = ImageOps.mirror(picture) if mirrored else picture
+    klein.close()
     return {view: drawn[view] for view in wanted}
 
 

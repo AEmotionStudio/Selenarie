@@ -126,7 +126,7 @@ def test_birefnet_fits_its_file(tmp_path):
 
 
 def test_nothing_here_loads_comfyui():
-    code = ("import sys; sys.path.insert(0, sys.argv[1]); import cutlib, idollib, modelfiles, native.triposplat\n"
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); import cutlib, idollib, kleinlib, modelfiles, native.flux2, native.packed, native.triposplat\n"
             "print([m for m in sys.modules if m.split('.')[0] in ('comfy', 'comfy_kitchen', 'comfy_aimdo', 'comfylib')])")
     out = subprocess.run([sys.executable, "-c", code, str(STAGES)], capture_output=True, text=True, check=True).stdout
     assert out.strip() == "[]"

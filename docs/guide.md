@@ -57,7 +57,7 @@ scripts/studio.sh run front.png left.png back.png right.png
 
 ## People
 
-Choose **Person** on the page and give one to eight photos of the same person in the same clothes. One is enough: the page then draws the left side, the back and the right side from it first, which takes just under a minute, and makes the splat from all four. Drawing them needs FLUX.2 klein 4B (8 GB more on the disk) and about 9.5 GB free on the graphics card. Without it, untick **Draw the other sides first**; the model then guesses those sides. If you have real photos from other sides, add them; they are better than drawn ones. Tick the check box to see the drawn sides before the splat is made, and to draw them again if one is wrong. The pose in the photos does not matter, because LHM++ stands the person up in a pose of its own.
+Choose **Person** on the page and give one to eight photos of the same person in the same clothes. One is enough: the page then draws the left side, the back and the right side from it first, which takes about 40 seconds, and makes the splat from all four. Drawing them needs FLUX.2 klein 4B (8 GB more on the disk) and about 6.5 GB free on the graphics card. Without it, untick **Draw the other sides first**; the model then guesses those sides. If you have real photos from other sides, add them; they are better than drawn ones. Tick the check box to see the drawn sides before the splat is made, and to draw them again if one is wrong. The pose in the photos does not matter, because LHM++ stands the person up in a pose of its own.
 
 - It needs about 8.5 GB free on the graphics card and takes about half a minute.
 - It is made for people and human-like characters. Animals come out with human faces and limbs; use *Object* for them.
@@ -186,7 +186,7 @@ The small start takes about 10 GB: 6 GB of programs and 4 GB of models. Everythi
 | For | More disk space | While it is set up |
 |---|---|---|
 | Drawing from a description | 8 to 17 GB for each model | |
-| ComfyUI, which comes with the first model that draws (also the other sides of people) or makes movements in words | 7 GB | |
+| ComfyUI, which comes with the first of Qwen-Image 2.1, MOSS-Image and movements in words | 7 GB | |
 | Everyday things with SAM 3D Objects | 11 GB | 19 GB |
 | Several photos of one object | 15 GB | |
 | People | 14 GB, and 8 GB more to draw the other sides from one photo (FLUX.2 klein 4B) | |

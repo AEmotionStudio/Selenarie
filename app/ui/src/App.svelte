@@ -782,7 +782,7 @@
         <input type="checkbox" checked={drawing} onchange={(e) => drawSides(e.currentTarget.checked)} />
         <span>Draw the other sides first</span>
       </label>
-      <p class="tip">Left, back and right are drawn from your one photo, and the splat is made from all four. Adds just under a minute. Untick it to let the splat model guess.</p>
+      <p class="tip">Left, back and right are drawn from your one photo, and the splat is made from all four. Adds about 40 seconds. Untick it to let the splat model guess.</p>
     {/if}
 
     {#if pauseLabel}
