@@ -27,6 +27,7 @@
     FEWEST_TO_FIT,
     MOST_AT_ONCE,
     HEADS,
+    isFilmed,
     isScene,
     MOST_OF_PLACE,
     MOST_PHOTOS,
@@ -91,6 +92,13 @@
   const atOnce = $derived(few || params.place?.method === "at once");
   const canPlace = $derived(stages.some((m) => m.name === "place"));
   const asPlace = $derived(canPlace && place && (source === "photos" || source === "video"));
+  // A person from a video is either made once and then moved, or made anew for each moment, clothes and hair included.
+  const asFilmed = $derived(asPerson && canPlace && source === "video" && isFilmed(params));
+  function chooseFilmed(on: boolean) {
+    const { moving: _, filmed: __, ...place } = params.place ?? {};
+    const { shape: ___, ...render } = params.render ?? {};
+    params = { ...params, place: on ? { ...place, moving: true, filmed: "person" } : place, render: on ? { ...render, shape: "tall" } : render };
+  }
   // From a video either the place as it is, or a few seconds of what happens there.
   const asScene = $derived(asPlace && source === "video" && isScene(params));
   function chooseScene(on: boolean) {
@@ -98,6 +106,7 @@
     params = { ...params, place: on ? { ...rest, moving: true } : rest, render: { ...params.render, shape: on ? "as filmed" : "wide" } };
   }
   function choosePlace(on: boolean) {
+    if (isFilmed(params)) chooseFilmed(false);
     if (on && (asPerson || asHead)) chooseModel(null);
     place = on;
     // A room is filmed from inside, not from around it.
@@ -108,6 +117,7 @@
   /** For a person or a head; with null the usual model for things. */
   function chooseModel(model: typeof PEOPLE | typeof HEADS | null) {
     if (place) choosePlace(false);
+    if (model !== PEOPLE && isFilmed(params)) chooseFilmed(false);
     const { model: _, ...rest } = params.splat ?? {};
     params = { ...params, splat: model ? { ...rest, model } : rest };
     drawSides(model === PEOPLE);
@@ -121,7 +131,7 @@
   const tooMany = $derived((asPerson || asHead || asSides || asPlace) && source === "photos" && photos.length > most);
   // From one photo, the sides it does not show can be drawn first.
   const turnaround = $derived(stages.find((m) => m.name === "turnaround"));
-  const mayDraw = $derived(asPerson && !!turnaround && (source === "video" || photos.length < 2));
+  const mayDraw = $derived(asPerson && !asFilmed && !!turnaround && (source === "video" || photos.length < 2));
   const drawing = $derived(!!turnaround && runs(turnaround, params));
   function drawSides(on: boolean) {
     const { sides: _, ...rest } = params.turnaround ?? {};
@@ -129,11 +139,15 @@
   }
   // What is sent: with several photos of a person, or without a person, nothing is drawn.
   const asked = $derived.by((): Params => {
-    const { turnaround, place: { moving, ...place } = {}, ...rest } = params;
+    const { turnaround, place: { moving, filmed: _, ...place } = {}, ...rest } = params;
+    if (asFilmed) {
+      const { splat: _, cutout: __, drive: ___, ...others } = rest;
+      return { ...others, place: { ...place, moving, filmed: "person" } };
+    }
     return { ...rest, ...(params.place ? { place: asScene ? { ...place, moving } : place } : {}), ...(mayDraw && turnaround ? { turnaround } : {}) };
   });
-  const given = $derived<Params>(asPlace ? { place: source === "video" ? { walk: "input/walk.mp4" } : { photos: "input/photos", from: photos.length === 1 ? "one" : "many", ...(few ? { method: "at once" } : photos.length > MOST_AT_ONCE ? { method: "fitted" } : {}) } } : source === "video" ? (asHead ? HEAD_FROM_VIDEO : asPerson ? PERSON_FROM_VIDEO : FROM_VIDEO) : asSides ? { splat: { model: SIDES } } : {});
-  const kind = $derived(source === "splat" ? "import" : asPlace ? "place" : "object");
+  const given = $derived<Params>(asFilmed ? { place: { walk: "input/walk.mp4" } } : asPlace ? { place: source === "video" ? { walk: "input/walk.mp4" } : { photos: "input/photos", from: photos.length === 1 ? "one" : "many", ...(few ? { method: "at once" } : photos.length > MOST_AT_ONCE ? { method: "fitted" } : {}) } } : source === "video" ? (asHead ? HEAD_FROM_VIDEO : asPerson ? PERSON_FROM_VIDEO : FROM_VIDEO) : asSides ? { splat: { model: SIDES } } : {});
+  const kind = $derived(source === "splat" ? "import" : asPlace || asFilmed ? "place" : "object");
   const serving = $derived(stages.filter((m) => !m.kinds?.length || m.kinds.includes(kind)));
   // The check box names the first place the job will stop: the drawn picture only for a description.
   const pauseLabel = $derived(serving.find((m) => stops(m, laidOver(asked, given)) && (m.name === "concept" ? source === "text" : runs(m, laidOver(asked, given))))?.pause?.label ?? null);
@@ -472,7 +486,7 @@
         source === "splat" && splatFile
           ? await createJob({ splat: splatFile, name: splatFile.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Untitled", params })
           : source === "video" && videoFile
-            ? await createJob({ ...(asPlace ? { walk: videoFile } : { video: videoFile }), name: videoFile.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Untitled", params: asHead ? laidOver(asked, { drive: { ...HEAD_WAY.drive, ...params.drive } }) : asked, review: review && !asPlace })
+            ? await createJob({ ...(asPlace || asFilmed ? { walk: videoFile } : { video: videoFile }), name: videoFile.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Untitled", params: asHead ? laidOver(asked, { drive: { ...HEAD_WAY.drive, ...params.drive } }) : asked, review: review && !asPlace && !asFilmed })
             : await createJob({ prompt: prompt.trim(), name: "", params: asked, review });
       upsert(job);
       selectedId = job.id;
@@ -630,14 +644,21 @@
           <button type="button" class:on={asScene} aria-pressed={asScene} onclick={() => chooseScene(true)}>The moment, moving</button>
         </div>
       {/if}
-      {#if asScene}<p class="tip">A few seconds of what happens, to look at from a little to the side: people walking, a dance, a pot on the boil. It uses 5 seconds from the start of the video; choose others under Settings. Best in one take, sharp, with what moves in full sight. What the camera never saw stays empty, so keep near where it was filmed.</p>
+      {#if asPerson && canPlace}
+        <div class="group source" role="group" aria-label="How the person is made">
+          <button type="button" class:on={!asFilmed} aria-pressed={!asFilmed} onclick={() => chooseFilmed(false)}>A figure that moves</button>
+          <button type="button" class:on={asFilmed} aria-pressed={asFilmed} onclick={() => chooseFilmed(true)}>Just as filmed</button>
+        </div>
+      {/if}
+      {#if asFilmed}<p class="tip">Five seconds of a person, to look at from all sides, with clothes and hair as they really moved. It takes about 45 minutes; sides the video does not show are made up. One person, from head to foot and large in the picture, with a camera that stands still. Choose where it begins under Settings. The person cannot be given other movements afterwards.</p>
+      {:else if asScene}<p class="tip">A few seconds of what happens, to look at from a little to the side: people walking, a dance, a pot on the boil. It uses 5 seconds from the start of the video; choose others under Settings. Best in one take, sharp, with what moves in full sight. What the camera never saw stays empty, so keep near where it was filmed.</p>
       {:else if asPlace}<p class="tip">Film in one take, without cuts. Walk slowly through the place with the camera level, and look at everything from more than one spot. Move sideways; do not only turn where you stand. One to three minutes are plenty.</p>
       {:else if asHead}<p class="tip">The head is made from the first frame, then it does what the face in the video does, and says what is said. One face, large in the picture, facing the camera at the start. For a better likeness make the head from photos, and choose the video afterwards under Make it move.</p>
-      {:else if asPerson}<p class="tip">The person is made from the first frame, then moves as in the video. Show the whole body, facing the camera at the start. Clothes and hair go along stiffly. For a sharper likeness make the person from photos, and choose the video afterwards under Make it move.</p>
+      {:else if asPerson}<p class="tip">The person is made from the first frame, then moves as in the video. Show the whole body, facing the camera at the start. Clothes and hair go along stiffly. You can give the person other movements later. For a sharper likeness make the person from photos, and choose the video afterwards under Make it move.</p>
       {:else}<p class="tip">The splat is made from the first frame, then it moves as in the video. Best results: one whole object, in sight all the time, and a camera that stands still.</p>{/if}
       {#if videoFile}
         <figure class="chosen">
-          <div class="frame checker"><Frame src={videoFile} at={Number((asScene ? params.place?.clip_start : params.cutout?.start) ?? 0)} /></div>
+          <div class="frame checker"><Frame src={videoFile} at={Number((asScene || asFilmed ? params.place?.clip_start : params.cutout?.start) ?? 0)} /></div>
           <figcaption>
             <span class="name" title={videoFile.name}>{videoFile.name}</span>
             <span class="meta">{formatBytes(videoFile.size)}</span>
@@ -767,8 +788,10 @@
           onchange={() => {
             // A preset replaces whatever was changed by hand; it can be adjusted afterwards.
             const model = asPerson ? PEOPLE : asHead ? HEADS : null;
+            const filmed = asFilmed;
             params = structuredClone($state.snapshot(preset?.settings ?? {})) as Params;
             if (model) chooseModel(model);
+            if (filmed) chooseFilmed(true);
           }}
         >
           <option value="">Standard</option>
@@ -979,6 +1002,9 @@
   }
   .source {
     margin-bottom: 0.75rem;
+  }
+  .drop + .source {
+    margin-top: 0.5rem;
   }
   .source button {
     flex: 1;

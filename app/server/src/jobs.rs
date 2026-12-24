@@ -676,6 +676,7 @@ impl Hub {
         let chosen = params.get(stage).and_then(|p| p.get(key)).and_then(Value::as_str).is_some_and(|v| v != "auto");
         let film = params.get("render").cloned().unwrap_or_default();
         let shape = if moves(&params) { "as filmed" } else { "wide" };
+        let is_person = moves(&params) && params["place"].get("filmed").is_some_and(|f| f == "person");
         let mut set = |stage: &str, key: &str, value: Value| {
             if self.manifest(stage).is_some_and(|m| m.setting(key).is_some()) {
                 let entry = params.entry(stage.to_string()).or_insert_with(|| Value::Object(Map::new()));
@@ -714,8 +715,12 @@ impl Hub {
                 set(&stage, &key, Value::String(rel.clone()));
             }
         }
-        // Nobody wants to see a room from outside its walls.
-        if kind == "place" && film.get("move").is_none_or(|m| m == "walk") {
+        // Nobody wants to see a room from outside its walls. A person is seen from all sides.
+        if kind == "place" && is_person {
+            if film.get("shape").is_none() {
+                set("render", "shape", "tall".into());
+            }
+        } else if kind == "place" && film.get("move").is_none_or(|m| m == "walk") {
             for (key, value) in [("move", Value::from("walk")), ("seconds", 12.into()), ("shape", shape.into())] {
                 if film.get(key).is_none() && !(one && key == "seconds") {
                     set("render", key, value);
@@ -2344,6 +2349,10 @@ mod tests {
         let text = std::fs::read_to_string(folder.join("stage.toml")).unwrap();
         let setting = "[[settings]]\nkey = \"follow\"\ntype = \"string\"\ndefault = \"film\"\n[[settings]]";
         std::fs::write(folder.join("stage.toml"), text.replace("name = \"two\"", "name = \"motion\"").replacen("[[settings]]", setting, 1)).unwrap();
+        let text = std::fs::read_to_string(root.join("stages/one/stage.toml")).unwrap().replace("name = \"one\"", "name = \"render\"");
+        std::fs::rename(root.join("stages/one"), root.join("stages/render")).unwrap();
+        let own = ["move", "shape", "seconds"].map(|key| format!("[[settings]]\nkey = {key:?}\ntype = {:?}\ndefault = {}\n", if key == "seconds" { "int" } else { "string" }, if key == "seconds" { "4" } else { "\"\"" }));
+        std::fs::write(root.join("stages/render/stage.toml"), text + &own.concat()).unwrap();
         let hub = open_again(&root);
         let follow = |given: Value| {
             let (id, _) = hub.new_job_dir().unwrap();
@@ -2352,6 +2361,15 @@ mod tests {
         };
         assert_eq!(follow(serde_json::json!({"place": {"moving": true}})).as_deref(), Some("moments"));
         assert_eq!(follow(serde_json::json!({"place": {"moving": false}})), None);
+        // One walks along with a scene, and around a person.
+        let film = |given: Value| {
+            let (id, _) = hub.new_job_dir().unwrap();
+            let made = hub.register(&id, "s", settings(given), &[(Upload::Walk, "input/walk.mp4".into())], None, false);
+            made.params.get("render").cloned().unwrap_or_default()
+        };
+        assert_eq!(film(serde_json::json!({"place": {"moving": true}}))["move"], "walk");
+        let person = film(serde_json::json!({"place": {"moving": true, "filmed": "person"}}));
+        assert!(person.get("move").is_none() && person["shape"] == "tall", "{person}");
         std::fs::remove_dir_all(&root).unwrap();
     }
 

@@ -2,7 +2,7 @@
 
 COLMAP finds where each picture was taken from, on the processor. gsplat then fits splats to the pictures.
 From a few photos ZipSplat makes them at once (few.py). From a single photo SHARP makes the splats at once, good for a small camera move. A short video in which something moves
-becomes a scene that moves (clip.py).
+becomes a scene that moves (clip.py), or a person who moves and can be seen from all sides (filmed.py).
 """
 
 from __future__ import annotations
@@ -47,9 +47,11 @@ def as_splat(made: dict[str, np.ndarray], matrix: np.ndarray) -> Splat:
 
 def finish(stage: Stage, splat: Splat, way: list[dict], first, metrics: dict, more: dict | None = None) -> None:
     write_ply(stage.out_dir / "raw.ply", splat)
-    (stage.out_dir / "path.json").write_text(json.dumps(way))
+    (stage.out_dir / "path.json").unlink(missing_ok=True)
+    if way:
+        (stage.out_dir / "path.json").write_text(json.dumps(way))
     first.save(stage.out_dir / "first.jpg", quality=92)
-    outputs = {"splat": "raw.ply", "path": "path.json", "first": "first.jpg", **(more or {})}
+    outputs = {"splat": "raw.ply", **({"path": "path.json"} if way else {}), "first": "first.jpg", **(more or {})}
     stage.finish({key: stage.relative(stage.out_dir / name) for key, name in outputs.items()}, {"splats": len(splat), "camera": None, **metrics})
 
 
@@ -147,12 +149,45 @@ def from_clip(stage: Stage) -> None:
            {"moments": "moments.npz"})
 
 
+def from_person(stage: Stage) -> None:
+    """A short video of one person."""
+    import filmed
+
+    if not stage.params["walk"]:
+        raise SystemExit("place: a person who moves is made from a video, and there is none")
+    made, frame, matrix, moments, facts, warnings = filmed.make(stage)
+    stage.progress("place", 0.97, "Setting them upright")
+    splat = as_splat(made, matrix)
+    if len(splat) != len(frame):
+        raise SystemExit("place: the splats and their moments do not fit together")
+    np.savez_compressed(stage.out_dir / "moments.npz", frame=frame, frames=moments, fps=float(filmed.FPS))
+    # They are looked at from around them, so there is no way for a camera.
+    finish(stage, splat, [], picture_of(stage, filmed.FPS), {"model": "4danyone", "photos": moments, "frames": moments, "fps": filmed.FPS, **facts, "warning": " ".join(warnings) or None},
+           {"moments": "moments.npz", "views": "views.zip"})
+
+
+def picture_of(stage: Stage, fps: int):
+    """The first frame of the part of the video that is used."""
+    import videolib
+    from PIL import Image
+
+    folder = stage.out_dir / "_first"
+    try:
+        with Image.open(videolib.frames(stage.job_path(stage.params["walk"]), folder, "place", float(stage.params["clip_start"]), fps)[0]) as opened:
+            return opened.convert("RGB")
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def main() -> None:
     stage = Stage(STAGE_DIR)
     p = stage.params
     (stage.out_dir / "moments.npz").unlink(missing_ok=True)
+    if not (p["moving"] and p["filmed"] == "person"):
+        stage.forget("views.zip")
+        (stage.out_dir / "views.zip").unlink(missing_ok=True)
     if p["moving"]:
-        from_clip(stage)
+        (from_person if p["filmed"] == "person" else from_clip)(stage)
         return
     if p["from"] == "one":
         from_one(stage)

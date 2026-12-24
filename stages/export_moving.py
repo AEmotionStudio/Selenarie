@@ -25,6 +25,7 @@ MADE = {
     "skeleton": ("LHM++ and SMPL-X", "SMPL-X licence"),
     "face": ("UIKA and FLAME", "FLAME licence"),
     "moments": ("NeoVerse", None),
+    "filmed": ("4DAnyone", "CC BY-NC-SA 4.0"),  # moments too, of a person
 }
 SOUND = "sound.m4a"
 
@@ -82,7 +83,7 @@ What it says is in {SOUND}. Start it together with the first frame.
 
 def notes(kind: str, frames: int, fps: float, shiny: bool = False, follow: str = "film", talks: bool = False) -> str:
     """What about.txt in the zip says: all that a program or a person cannot see from the files."""
-    how = SAME_ORDER.sub("", HOW[kind]) + OTHERS if follow == "moments" else HOW[kind]
+    how = SAME_ORDER.sub("", HOW[kind]) + OTHERS if follow in ("moments", "filmed") else HOW[kind]
     return f"""A splat that moves: one file for every frame, in the folder "splat".
 
 Frames: {frames}

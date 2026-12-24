@@ -154,6 +154,8 @@ export function runs(m: Manifest, settings: Params): boolean {
 
 /** A scene that moves, made from a short video. Its splat holds all moments at once, and is only shown one by one. */
 export const isScene = (settings: Params) => settings.place?.moving === true;
+/** One person of a video instead of all that happens in it: seen from all sides, and always equally long. */
+export const isFilmed = (settings: Params) => isScene(settings) && settings.place?.filmed === "person";
 
 /** `over` laid over `settings`, stage by stage. */
 export const laidOver = (settings: Params, over: Params): Params => ({
@@ -212,7 +214,7 @@ export function fitting(m: Manifest, settings: Params): Manifest {
   }
   const scene = isScene(settings);
   if (m.name === "place" && !scene && settings.place?.from !== "one" && settings.place?.method === "at once") out = m.settings.map((s) => s.key).filter((key) => key !== "method" || !settings.place?.walk);
-  else if (m.name === "place") out = scene ? ["from", "moving", "one_photo", "frames", "check", "method"] : ["from", "moving", "clip_start", "clip_seconds", "clip_fps", ...(settings.place?.from === "one" ? ["method", "quality", "most_splats", "frames", "check", ...((settings.place.one_photo ?? "as it is") === "as it is" ? ["seed"] : [])] : ["one_photo", ...(settings.place?.walk ? [] : ["frames", "method"])])];
+  else if (m.name === "place") out = scene ? ["from", "moving", "filmed", "one_photo", "frames", "check", "method", ...(isFilmed(settings) ? ["clip_seconds", "clip_fps", "most_splats"] : [])] : ["from", "moving", "filmed", "clip_start", "clip_seconds", "clip_fps", ...(settings.place?.from === "one" ? ["method", "quality", "most_splats", "frames", "check", ...((settings.place.one_photo ?? "as it is") === "as it is" ? ["seed"] : [])] : ["one_photo", ...(settings.place?.walk ? [] : ["frames", "method"])])];
   if (m.name === "finish" && (settings.place?.photos || settings.place?.walk)) out = ["clean"]; // nothing is cut out of a place
   const bones = settings.drive?.follow === "skeleton";
   const talks = settings.drive?.follow === "face";

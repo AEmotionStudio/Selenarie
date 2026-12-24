@@ -406,6 +406,28 @@ files = [
 run = ["scripts/setup-neoverse.sh"]
 
 [[model]]
+id = "fourdanyone"
+title = "4DAnyone"
+use = "Makes a person as they were filmed, clothes and hair included, as a splat that moves and can be seen from all sides"
+step = "Place"
+size_gb = 12.7
+licence = "Apache-2.0; its four-step part CC BY-NC-SA 4.0"
+url = "https://huggingface.co/AntResearch/4DAnyone"
+terms = "noncommercial"
+instead = "A person made with LHM++ is for non-commercial use too. A moving scene with NeoVerse shows people from about where they were filmed."
+note = "The download is 15.5 GB and becomes 12.7 GB when it is converted, so it needs 28 GB of free space for a while. GEM-X finds the movement and BEN3 the outlines."
+needs = ["places", "gemx", "ben3"]
+files = [
+  "stages/place/vendor/4DAnyone/fdanyone/model/inference.py",
+  "stages/place/vendor/taehv/taehv.py",
+  "models/place/4danyone/network.safetensors",
+  "models/place/4danyone/film.safetensors",
+  "models/place/4danyone/words.safetensors",
+  "models/place/4danyone/pictures.safetensors",
+]
+run = ["scripts/setup-filmed.sh"]
+
+[[model]]
 id = "actionmesh"
 title = "ActionMeshV2"
 use = "Makes a splat follow a video"

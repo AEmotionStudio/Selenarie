@@ -26,7 +26,7 @@ In the viewer you can cut parts away with a lasso or a box, and compare two spla
 - For moving splats, 32 GB of memory and about 20 GB more disk space (14 GB of models and 6 GB of programs), and another 37 GB to describe the movement in words. The graphics card should be free of other work.
 - For people, 14 GB more disk space (8 GB of models and 6 GB of programs). To move them, another 8 GB for movements in words and 8 GB more for those from a video.
 - For heads that talk, 18 GB more disk space (6 GB of models and 12 GB of programs, half of which people use as well).
-- For places, 6 GB more disk space for programs, 3.3 GB for the one that needs only a few photos (9.3 GB while it is set up), and 3 GB for the model that makes one from a single photo, or 14 GB to have its surroundings made up as well (39 GB while it is set up). For scenes that move, 3.5 GB (11 GB while it is set up).
+- For places, 6 GB more disk space for programs, 3.3 GB for the one that needs only a few photos (9.3 GB while it is set up), and 3 GB for the model that makes one from a single photo, or 14 GB to have its surroundings made up as well (39 GB while it is set up). For scenes that move, 3.5 GB (11 GB while it is set up). For people just as filmed, 13 GB (28 GB while it is set up), and what finds the movement in a video, listed above.
 - `git`, `uv`, `node`, `pnpm`, `ffmpeg` and Rust.
 
 ## Start
@@ -84,7 +84,7 @@ Choose **Person** on the page and give one to eight photos of the same person in
 - Long dresses stay whole when the person stands *relaxed*. Choose *apart* under **Splat settings** when arms and legs are to move a lot.
 - **Make it move** turns the person's joints, so limbs and face keep their shape. Say what the person does ("a person walks forward and waves"), which takes half a minute (Kimodo), or choose a video: the person then moves as whoever is in it, fingers included, in a minute or two (GEM-X). It can show anyone in any pose; the whole body should be in view.
 - Or choose **Video** and **Person** to make the person and the movement from the same video.
-- Clothes and hair go along stiffly, and a long skirt parts between the legs at large steps. The face does not move.
+- Clothes and hair go along stiffly, and a long skirt parts between the legs at large steps. The face does not move. **Just as filmed**, below, has both, but only the movement of the video.
 - *Walking* says whether the person walks on the spot or really goes somewhere.
 - **LHM++ needs the body models SMPL-X and FLAME, which are for non-commercial research only, and so are the people made with it.** Its support files come as pickle files, which can run code when opened. The setup reads only the numbers in them and turns them into safetensors; nothing else is opened.
 
@@ -93,6 +93,20 @@ scripts/studio.sh run front.png side.png back.png --set splat.model=lhmpp  # sev
 scripts/studio.sh run photo.png --set splat.model=lhmpp --set turnaround.sides=around  # one photo
 scripts/studio.sh animate <job> --words "a person jumps for joy"                       # moved by the skeleton
 scripts/studio.sh run --video dance.mp4 --set splat.model=lhmpp                        # person and movement from one video
+```
+
+### Just as filmed
+
+Choose **Video**, **Person** and **Just as filmed**: five seconds of a person become a splat that you can look at from all sides, with hair that swings and clothes that crease as they did (4DAnyone). Each moment has splats of its own, so the person cannot be given another movement afterwards.
+
+- **It takes about 45 minutes** and needs about 8 GB free on the graphics card and 12 GB of memory. Most of that is spent making up what twelve cameras around the person would have filmed. Another **Quality** afterwards takes only the last third of the time, as long as those views are kept.
+- One person, from head to foot and large in the picture, with a camera that stands still. Room around the arms helps. Choose where the five seconds begin under Settings; a shorter video, from two seconds on, makes a shorter splat.
+- What the video does not show, such as the back, is made up. Another seed makes up another back.
+- Very fast hands blur, as they do in the video.
+- **Its four-step part is for non-commercial use, and so are the people made with it.** The rest of it is open.
+
+```sh
+scripts/studio.sh run --place dance.mp4 --set place.moving=true --set place.filmed=person --set place.clip_start=12
 ```
 
 ## Heads that talk

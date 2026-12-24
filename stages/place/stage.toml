@@ -34,6 +34,14 @@ label = "Moments"
 kind = "data"
 description = "Which splats belong to which moment of a scene that moves"
 
+[[outputs]]
+key = "views"
+file = "views.zip"
+label = "Made views"
+kind = "file"
+bulky = true
+description = "Twelve videos all around the person, with cameras and outlines, that the splat was fitted to. Without them another quality takes as long as the first"
+
 [[settings]]
 key = "from"
 type = "string"
@@ -48,6 +56,16 @@ type = "bool"
 default = false
 label = "Something moves in it"
 help = "Only for a video. Makes a few seconds of it into a scene that moves, seen from about where it was filmed. Without it people and cars that pass are blurred away, and you can walk through the whole place."
+
+[[settings]]
+key = "filmed"
+type = "string"
+default = "scene"
+choices = ["scene", "person"]
+label = "What moves"
+help = """
+scene: all that happens, seen from about where it was filmed. Takes a few minutes.
+person: one person, from all sides, with clothes and hair as they moved. Sides that were not filmed are made up. Always five seconds. Takes about 45 minutes. For non-commercial use."""
 
 [[settings]]
 key = "clip_start"
@@ -103,7 +121,7 @@ default = "standard"
 choices = ["draft", "standard", "fine"]
 label = "Quality"
 help = """
-How long splats are fitted to the pictures. For a scene that moves: how sharp it is, for clips of about 10, 7 and 3 seconds.
+How long splats are fitted to the pictures. For a scene that moves: how sharp it is, for clips of about 10, 7 and 3 seconds. For a person: how many splats each moment has, 12, 22 or 40 thousand.
 draft: about a minute. To see whether your pictures will do.
 standard: two to five minutes.
 fine: five to fifteen minutes. Sharper leaves, cloth and far backgrounds.
@@ -116,7 +134,7 @@ default = 2000000
 min = 200000
 max = 5000000
 label = "Most splats"
-help = "It stops adding splats when there are this many. More need more memory wherever you use the place; a million makes a file of about 70 MB."
+help = "It stops adding splats when there are this many. More need more memory wherever you use the place; a million makes a file of about 70 MB. A person just as filmed goes by Quality alone."
 
 [[settings]]
 key = "frames"
@@ -176,4 +194,8 @@ when = "from=one + one_photo=walk ahead"
 
 [[requires]]
 model = "neoverse"
-when = "moving=true"
+when = "moving=true + filmed=scene"
+
+[[requires]]
+model = "fourdanyone"
+when = "moving=true + filmed=person"

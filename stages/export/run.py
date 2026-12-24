@@ -79,7 +79,9 @@ def write_moving(stage: Stage, motion: dict, splat: Path, about: dict, done: int
     whole = read_ply(splat)
     if moves["splats"] != len(whole):
         raise SystemExit("export: the movement belongs to another version of this splat; run the motion stage again")
-    follow, said = motion["metrics"].get("follow") or motion.get("params", {}).get("follow", "film"), (stage.optional_result("drive") or {}).get("outputs", {}).get("sound")
+    # A person made with 4DAnyone comes in moments like a scene, but under other terms.
+    filmed = (stage.optional_result("place") or {"metrics": {}})["metrics"].get("model") == "4danyone"
+    follow, said = "filmed" if filmed else motion["metrics"].get("follow") or motion.get("params", {}).get("follow", "film"), (stage.optional_result("drive") or {}).get("outputs", {}).get("sound")
     sound = stage.job_path(said) if said else None
     if p["moving_page"]:
         out = stage.out_dir / MOVING["moving_page"]

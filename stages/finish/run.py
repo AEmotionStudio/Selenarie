@@ -115,7 +115,7 @@ def main() -> None:
     else:
         place = stage.optional_result("place")
         result = place or stage.previous_result("splat")
-        way = json.loads(stage.job_path(place["outputs"]["path"]).read_text()) if place else []
+        way = json.loads(stage.job_path(place["outputs"]["path"]).read_text()) if place and "path" in place["outputs"] else []
         source, camera, model = stage.job_path(result["outputs"]["splat"]), result["metrics"]["camera"], result["metrics"]["model"]
     if not source.is_file():
         raise SystemExit(f"finish: splat not found: {source}")
