@@ -41,9 +41,13 @@ SOFTWARE.
 
 ## In the documentation
 
-`docs/img/place.jpg` is made from the video [Easton Lodge Walled Kitchen Garden box hedge path walk](https://commons.wikimedia.org/wiki/File:Easton_Lodge_Walled_Kitchen_Garden_box_hedge_path_walk_Little_Easton_Essex,_England.webm) by Acabashi, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The picture shows one frame of it, and views of a splat and a point cloud made from it. It is under the same licence, not under the GPL.
+The pictures and films of the README are not in the repository. They are files of the release [assets-v1](https://github.com/AEmotionStudio/Selenarie/releases/tag/assets-v1).
 
-`docs/img/moving.webp` shows splats made with LHM++ (which uses SMPL-X and FLAME) and ActionMeshV2. It is for non-commercial use only, and not under the GPL.
+[selenarie-place.jpg](https://github.com/AEmotionStudio/Selenarie/releases/download/assets-v1/selenarie-place.jpg) is made from the video [Easton Lodge Walled Kitchen Garden box hedge path walk](https://commons.wikimedia.org/wiki/File:Easton_Lodge_Walled_Kitchen_Garden_box_hedge_path_walk_Little_Easton_Essex,_England.webm) by Acabashi, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The picture shows one frame of it, and views of a splat and a point cloud made from it. It is under the same licence, not under the GPL.
+
+[selenarie-moving.webp](https://github.com/AEmotionStudio/Selenarie/releases/download/assets-v1/selenarie-moving.webp) and the film, [selenarie-showcase.mp4](https://github.com/AEmotionStudio/Selenarie/releases/download/assets-v1/selenarie-showcase.mp4) with its short version [selenarie-showcase.webp](https://github.com/AEmotionStudio/Selenarie/releases/download/assets-v1/selenarie-showcase.webp), show splats made with LHM++ (which uses SMPL-X and FLAME) and ActionMeshV2. They are for non-commercial use only, and not under the GPL.
+
+The castle in the film is made from the video [Sobrevuelo Castillo de Chapultepec](https://commons.wikimedia.org/wiki/File:Sobrevuelo_Castillo_de_Chapultepec.webm) by ProtoplasmaKid, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The music was made for the film.
 
 ## Built into the server
 

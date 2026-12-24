@@ -1,12 +1,41 @@
-<p align="center"><img src="docs/img/selenarie-mark.svg" alt="" width="120"></p>
+<div align="center">
 
-<h1 align="center">Selenarie</h1>
+<img src="app/ui/src/lib/logo.svg" alt="" width="120">
 
-<p align="center"><b>Photo to Gaussian splat, on your own computer.</b></p>
+# Selenarie
+
+**Photo to Gaussian splat, on your own computer.**
+
+[![Licence: GPL-3.0](https://img.shields.io/badge/License-GPLv3-red?style=for-the-badge)](LICENSE)
+[![Platform: Linux](https://img.shields.io/badge/Platform-Linux-blue?style=for-the-badge&logo=linux&logoColor=white)](#what-you-need)
+[![Graphics card: NVIDIA RTX](https://img.shields.io/badge/GPU-NVIDIA_RTX-76B900?style=for-the-badge&logo=nvidia&logoColor=white)](#what-you-need)
+[![Splats: PLY, SPZ, SOG, GLB](https://img.shields.io/badge/Splats-PLY_·_SPZ_·_SOG_·_GLB-8b83d9?style=for-the-badge)](docs/guide.md#using-the-results)
+[![Runs locally](https://img.shields.io/badge/Runs-100%25_locally-brightgreen?style=for-the-badge)](#start)
+[![Server: Rust](https://img.shields.io/badge/Server-Rust-555555?style=for-the-badge&logo=rust&logoColor=white)](app/server)
+[![Page: Svelte](https://img.shields.io/badge/Page-Svelte-FF3E00?style=for-the-badge&logo=svelte&logoColor=white)](app/ui)
+
+[![Tests](https://img.shields.io/github/actions/workflow/status/AEmotionStudio/Selenarie/tests.yml?branch=main&style=for-the-badge&label=Tests)](https://github.com/AEmotionStudio/Selenarie/actions/workflows/tests.yml)
+[![Last commit](https://img.shields.io/github/last-commit/AEmotionStudio/Selenarie?style=for-the-badge&label=Last%20Update&color=orange)](https://github.com/AEmotionStudio/Selenarie/commits)
+[![Activity](https://img.shields.io/github/commit-activity/m/AEmotionStudio/Selenarie?style=for-the-badge&label=Activity&color=yellow)](https://github.com/AEmotionStudio/Selenarie/commits)
+
+<!-- The pictures and films shown here live in the "README media" release, tag assets-v1, so the repository stays small.
+     To replace one: gh release upload assets-v1 FILE --clobber -->
+
+[![Watch the film: pictures become splats, a ship forms out of its points, and a castle is flown through](https://github.com/AEmotionStudio/Selenarie/releases/download/assets-v1/selenarie-showcase.webp)](https://github.com/AEmotionStudio/Selenarie/releases/download/assets-v1/selenarie-showcase.mp4)
+
+[▶ Watch the film with sound](https://github.com/AEmotionStudio/Selenarie/releases/download/assets-v1/selenarie-showcase.mp4)
+
+*Every splat in it was made with Selenarie. The film is for non-commercial use only, because of the models that made the person and the movement. Castle filmed by [ProtoplasmaKid](https://commons.wikimedia.org/wiki/File:Sobrevuelo_Castillo_de_Chapultepec.webm), CC0.*
+
+[What it makes](#what-it-makes) • [The page](#the-page) • [What you need](#what-you-need) • [Start](#start) • [Models and licences](#models-and-what-you-may-do-with-the-results) • [Guide](docs/guide.md)
+
+</div>
+
+---
 
 Drop in a photo, or describe something, and get a splat: a 3D picture made of soft, coloured points that you can look at from every side. Clean it up, make it move, film it, and use it on the web, in a game engine or in Blender. Nothing leaves your computer.
 
-![Four splats turning round, each beside the one picture it was made from](docs/img/hero.webp)
+![Four splats turning round, each beside the one picture it was made from](https://github.com/AEmotionStudio/Selenarie/releases/download/assets-v1/selenarie-hero.webp)
 
 *Each made from the one picture beside it, with the standard settings, as it came out. The pictures were drawn from a description by FLUX.2 klein 4B; the splats are by Idol. The sides the picture does not show are the model's guess.*
 
@@ -24,19 +53,19 @@ Drop in a photo, or describe something, and get a splat: a 3D picture made of so
 
 ### Make it move
 
-![A splat of a person in a field jacket raising a hand to wave, and a splat of a small yellow robot waving its arms](docs/img/moving.webp)
+![A splat of a person in a field jacket raising a hand to wave, and a splat of a small yellow robot waving its arms](https://github.com/AEmotionStudio/Selenarie/releases/download/assets-v1/selenarie-moving.webp)
 
 *"A person raises the right hand and waves", and "the robot waves both arms up and down and tilts its head from side to side". Say it in a sentence, or give a video to follow. The person was made by LHM++ from one picture and moved by Kimodo; the robot follows a video that Wan 2.2 made, by way of ActionMeshV2. This picture is for non-commercial use only.* [How it works](docs/guide.md#making-it-move)
 
 ### Walk through a place
 
-![Above, a frame of a garden video, the splat made from it and the same view as coloured points; below, three views further along the path in the splat](docs/img/place.jpg)
+![Above, a frame of a garden video, the splat made from it and the same view as coloured points; below, three views further along the path in the splat](https://github.com/AEmotionStudio/Selenarie/releases/download/assets-v1/selenarie-place.jpg)
 
 *Half a minute of video became a garden you can walk through. Above: a frame of the video, the splat from the same spot, and its point cloud. Below: further along the path. Everything in it was in the video; what the camera did not see, such as the upper sky, stays empty. Video: [Easton Lodge walled kitchen garden](https://commons.wikimedia.org/wiki/File:Easton_Lodge_Walled_Kitchen_Garden_box_hedge_path_walk_Little_Easton_Essex,_England.webm) by Acabashi, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); this picture is under the same licence.* [How it works](docs/guide.md#places)
 
 ## The page
 
-![The page: settings on the left, the splat in the viewer, the job and its steps on the right](docs/img/page.jpg)
+![The page: settings on the left, the splat in the viewer, the job and its steps on the right](https://github.com/AEmotionStudio/Selenarie/releases/download/assets-v1/selenarie-page.jpg)
 
 1. **Drop a photo** on the left, or choose *Words*, *Video* or *Splat* to start from a description, a film or a splat you already have.
 2. **Press the button** and watch the steps: the background is cut out, the splat is made, cleaned, turned to face you and filmed. On an RTX 4070 a splat from one photo takes about two minutes.
@@ -136,3 +165,15 @@ gsplat, which fits places and moving splats, has no ready-made release for this 
 ## Licence
 
 GPL-3.0 (see [LICENSE](LICENSE)). The models, ComfyUI and the converter are separate works under their own licences and are not included. What is included of others is listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+---
+
+<div align="center">
+
+**Developed by [Æmotion Studio](https://aemotionstudio.org/)**
+
+[![YouTube](https://img.shields.io/badge/YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/@aemotionstudio/videos)
+[![Discord](https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/UzC9353mfp)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-F16061?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/aemotionstudio)
+
+</div>
