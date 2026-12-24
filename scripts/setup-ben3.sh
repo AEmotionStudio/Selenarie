@@ -11,6 +11,7 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+source "$ROOT/scripts/common.sh"
 STAGE=$ROOT/stages/cutout
 PY=$STAGE/.venv/bin/python
 CODE=$STAGE/vendor/ben3
@@ -32,22 +33,13 @@ say "Python packages"
 "$PY" -c 'import cv2' 2>/dev/null || uv pip install --python "$PY" --constraint "$ROOT/scripts/versions/comfy.txt" opencv-python-headless
 
 say "BEN3's code"
-if [ ! -d "$CODE/.git" ]; then
-  mkdir -p "$CODE"
-  git -C "$CODE" init --quiet
-  git -C "$CODE" remote add origin "$CODE_REPO"
-fi
-if [ "$(git -C "$CODE" rev-parse HEAD 2>/dev/null)" != "$CODE_COMMIT" ]; then
-  git -C "$CODE" fetch --quiet --depth 1 origin "$CODE_COMMIT"
-  git -C "$CODE" -c advice.detachedHead=false checkout --quiet FETCH_HEAD
-fi
+code "$CODE_REPO" "$CODE_COMMIT" "$CODE"
 echo "ben3 at $(git -C "$CODE" rev-parse --short HEAD)"
 
 say "Weights (0.5 GB; skipped when already present)"
 if [ ! -e "$WEIGHTS" ]; then
   got=$("$PY" "$ROOT/scripts/fetch.py" "$MODEL_REPO" ben3.safetensors "$MODEL_REVISION" "$MODEL_SHA256")
-  mkdir -p "$(dirname "$WEIGHTS")"
-  ln -sfn "$got" "$WEIGHTS"
+  link "$got" "$WEIGHTS"
 fi
 echo "$WEIGHTS"
 

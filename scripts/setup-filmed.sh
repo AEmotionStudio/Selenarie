@@ -17,6 +17,7 @@
 # need a registration, are not used: GEM-X stands in for both.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+source "$ROOT/scripts/common.sh"
 PY=$ROOT/stages/place/.venv/bin/python
 VENDOR=$ROOT/stages/place/vendor
 OUT=$ROOT/models/place/4danyone
@@ -25,26 +26,6 @@ HF=https://huggingface.co/AntResearch/4DAnyone/resolve/4c80e87b805a5f8461cf339cd
 "$PY" -c 'import einops, gsplat.csrc, safetensors, scipy' 2>/dev/null || "$ROOT/scripts/setup-place.sh"
 uv pip install --python "$PY" -r "$ROOT/scripts/versions/filmed.txt"
 
-code() { # address, commit, folder, and which files, when not all
-  if [ "$(git -C "$3" rev-parse HEAD 2>/dev/null)" = "$2" ]; then return; fi
-  mkdir -p "$3"
-  [ -d "$3/.git" ] || { git -C "$3" init -q; git -C "$3" remote add origin "$1"; }
-  if [ $# -gt 3 ]; then git -C "$3" sparse-checkout set --no-cone "${@:4}"; fi
-  git -C "$3" fetch -q --depth 1 --filter=blob:none origin "$2"
-  git -C "$3" -c advice.detachedHead=false checkout -q FETCH_HEAD
-}
-get() { # sha256, address, target
-  if [ ! -s "$3" ]; then
-    echo "$(basename "$2")"
-    curl -fL -C - --retry 5 -sS -o "$3.part" "$2"
-    mv "$3.part" "$3"
-  fi
-  if [ "$(sha256sum "$3" | cut -d' ' -f1)" != "$1" ]; then
-    rm -f "${3:?}"
-    echo "$(basename "$2") is not the file Selenarie was tested with, or it arrived damaged. Run this again." >&2
-    exit 1
-  fi
-}
 code https://github.com/robbyant-research/4DAnyone 7b297a117221b30f51722551bb6114e24b814e27 "$VENDOR/4DAnyone"
 code https://github.com/madebyollin/taehv 9055eee0391548d1787938d040a161cbe396bf98 "$VENDOR/taehv" /LICENSE /taehv.py /safetensors/taew2_2.safetensors # its example films are large
 

@@ -19,6 +19,7 @@
 # once, and written as safetensors; the originals are deleted. For a while that takes 4 GB of disk space more.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+source "$ROOT/scripts/common.sh"
 STAGE=$ROOT/stages/body
 PY=$STAGE/.venv/bin/python
 MODELS=$ROOT/models/body
@@ -29,25 +30,6 @@ GEMX=4aef1452e5df171deff4f293c08e643eb450981e
 [ -x "$PY" ] || uv venv --python 3.12 "$STAGE/.venv"
 uv pip install --python "$PY" --index-strategy unsafe-best-match --extra-index-url "$CUDA" -r "$ROOT/scripts/versions/body.txt"
 
-code() { # address, commit, folder
-  if [ "$(git -C "$3" rev-parse HEAD 2>/dev/null)" = "$2" ]; then return; fi
-  mkdir -p "$3"
-  [ -d "$3/.git" ] || { git -C "$3" init -q; git -C "$3" remote add origin "$1"; }
-  git -C "$3" fetch -q --depth 1 origin "$2"
-  git -C "$3" -c advice.detachedHead=false checkout -q FETCH_HEAD
-}
-get() { # sha256, address, target
-  if [ -s "$3" ]; then return; fi
-  mkdir -p "$(dirname "$3")"
-  echo "$(basename "$3")"
-  curl -fL -C - --retry 5 -sS -o "$3.part" "$2"
-  if [ "$(sha256sum "$3.part" | cut -d' ' -f1)" != "$1" ]; then
-    rm -f "${3:?}.part"
-    echo "$(basename "$3") is not the file Selenarie was tested with, or it arrived damaged. Run this again." >&2
-    exit 1
-  fi
-  mv "$3.part" "$3"
-}
 HF=https://huggingface.co
 
 code https://github.com/nv-tlabs/kimodo "$KIMODO" "$STAGE/vendor/kimodo"

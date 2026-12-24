@@ -90,6 +90,8 @@ export interface Model {
   /** A job needs one model of each group. */
   group: string | null;
   size_gb: number;
+  /** Disk space it takes while it is set up, where that is more. */
+  peak_gb: number | null;
   licence: string;
   url: string;
   terms: "open" | "conditions" | "noncommercial";
@@ -104,6 +106,8 @@ export interface Model {
   /** The program that sets it up has changed since. */
   outdated: boolean;
   using: boolean;
+  /** Why it cannot run on this computer. */
+  unfit: string | null;
   /** Its licence has to be accepted (non-commercial ones only), and when that was done (seconds since 1970). */
   asks: boolean;
   accepted: number | null;

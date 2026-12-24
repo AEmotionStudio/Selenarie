@@ -5,26 +5,22 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+source "$ROOT/scripts/common.sh"
 STAGE=$ROOT/stages/comfy
 COMFY=$STAGE/ComfyUI
 PY=$STAGE/.venv/bin/python
-MODELS=$ROOT/models/comfy
-# Read-only extra model folders, used when they exist.
-MAIN_COMFY_MODELS=${MAIN_COMFY_MODELS:-$HOME/ComfyUI/models}
-ANAZURIE_MODELS=${ANAZURIE_MODELS:-$ROOT/../3DStudio/models/comfy}
 
 COMFY_REPO=https://github.com/comfyanonymous/ComfyUI.git
-COMFY_TAG=v0.48.2
+COMFY_VERSION=v0.48.2
+COMFY_COMMIT=d17e3b67206f516a278a7b4b22bd312cdb0ec2ca
 TORCH_VERSION=2.14.1
 TORCHVISION_VERSION=0.29.1
 TORCH_INDEX=https://download.pytorch.org/whl/cu130
-FOLDERS="diffusion_models loras embeddings vae text_encoders clip_vision background_removal checkpoints"
 
 say() { printf '\n== %s\n' "$*"; }
 
-say "ComfyUI $COMFY_TAG"
-[ -d "$COMFY/.git" ] || git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$COMFY_TAG" "$COMFY_REPO" "$COMFY"
-echo "ComfyUI at $(git -C "$COMFY" describe --tags --always)"
+say "ComfyUI $COMFY_VERSION"
+code "$COMFY_REPO" "$COMFY_COMMIT" "$COMFY"
 [ -f "$COMFY/comfy_extras/nodes_triposplat.py" ] || { echo "This ComfyUI has no TripoSplat nodes." >&2; exit 1; }
 
 say "Python environment"
@@ -37,21 +33,7 @@ uv pip install --python "$PY" --constraint "$ROOT/scripts/versions/comfy.txt" -r
 "$PY" -c 'import cv2' 2>/dev/null || uv pip install --python "$PY" --constraint "$ROOT/scripts/versions/comfy.txt" opencv-python-headless
 
 say "Model search paths"
-section() { # name, folder
-  echo "$1:"
-  echo "  base_path: $2"
-  if [ "$1" = studio ]; then echo "  is_default: true"; fi
-  for d in $FOLDERS; do echo "  $d: $d"; done
-}
-for d in $FOLDERS; do mkdir -p "$MODELS/$d"; done
-{
-  echo "# Written by scripts/setup-comfy.sh. Only the first folder is ever written to."
-  section studio "$MODELS"
-  printf 'studio_nodes:\n  base_path: %s\n  custom_nodes: nodes\n' "$STAGE"
-  if [ -d "$ANAZURIE_MODELS" ]; then section anazurie "$(realpath "$ANAZURIE_MODELS")"; fi
-  if [ -d "$MAIN_COMFY_MODELS" ]; then section main_comfyui "$MAIN_COMFY_MODELS"; fi
-} > "$STAGE/extra_model_paths.yaml"
-echo "wrote $STAGE/extra_model_paths.yaml"
+"$ROOT/scripts/model-paths.sh"
 
 say "Check"
 "$PY" -c "import torch; print('torch', torch.__version__, 'cuda', torch.version.cuda, 'gpu', torch.cuda.is_available())"

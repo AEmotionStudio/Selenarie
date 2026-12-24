@@ -31,6 +31,15 @@ def get(repo: str, file: str, revision: str, expected: str) -> str:
     return got
 
 
+def link(got: str | Path, target: Path) -> None:
+    """Give a downloaded file its name, as a link that still works when the whole folder is moved."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.unlink(missing_ok=True)
+    source, folder, models = Path(got).parent.resolve() / Path(got).name, target.parent.resolve(), (ROOT / "models").resolve()
+    inside = source.is_relative_to(models) and folder.is_relative_to(models)
+    target.symlink_to(os.path.relpath(source, folder) if inside else source)
+
+
 if __name__ == "__main__":
     if len(sys.argv) != 5:
         sys.exit(__doc__)

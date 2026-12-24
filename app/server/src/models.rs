@@ -61,9 +61,25 @@ pub struct Model {
     pub env: Option<String>,
     #[serde(default, skip_serializing)]
     pub env_gb: f64,
+    /// Disk space it takes while it is set up, where that is more than `size_gb`.
+    #[serde(default)]
+    pub peak_gb: Option<f64>,
+    /// The newest generation of graphics cards its programs know; none when they know all.
+    #[serde(default, skip_serializing)]
+    pub newest_card: Option<f32>,
 }
 
 impl Model {
+    /// Its programs are older than a card of this generation, and stop on it.
+    pub fn too_old_for(&self, card: Option<f32>) -> bool {
+        self.newest_card.zip(card).is_some_and(|(newest, card)| card.floor() > newest)
+    }
+
+    /// Disk space it needs for a while, on top of what it keeps.
+    fn passing_gb(&self) -> f64 {
+        self.peak_gb.map_or(0.0, |peak| (peak - self.size_gb).max(0.0))
+    }
+
     /// Only non-commercial licences have to be accepted.
     pub fn asks(&self) -> bool {
         self.terms == Terms::NonCommercial
@@ -182,6 +198,9 @@ impl Accepted {
 /// Where models are chosen, for messages.
 const HOW: &str = "Choose it under Models in the page, or with `scripts/studio.sh models`";
 
+/// Why a model cannot be chosen on this computer.
+const TOO_NEW: &str = "does not run on this graphics card, because its programs are older than the card (RTX 50 series)";
+
 // -- what a job may use ------------------------------------------------------
 
 /// The model list with what is accepted and on disk right now.
@@ -189,12 +208,14 @@ pub struct Shelf<'a> {
     pub root: &'a Path,
     pub models: &'a [Model],
     pub accepted: Accepted,
+    /// The generation of the graphics card.
+    pub card: Option<f32>,
 }
 
 impl<'a> Shelf<'a> {
     pub fn open(root: &'a Path, models: &'a [Model]) -> Shelf<'a> {
         // An unreadable record counts as nothing accepted.
-        Shelf { root, models, accepted: Accepted::read(root).ok().flatten().unwrap_or_default() }
+        Shelf { root, models, accepted: Accepted::read(root).ok().flatten().unwrap_or_default(), card: sysinfo::generation() }
     }
 
     /// Why a stage cannot use what `r` asks for, or `None` when it can.
@@ -202,6 +223,9 @@ impl<'a> Shelf<'a> {
         if let Some(model) = r.model.as_ref().and_then(|id| self.models.iter().find(|m| &m.id == id)) {
             let family = std::iter::once(model).chain(model.needs.iter().filter_map(|n| self.models.iter().find(|m| &m.id == n)));
             for m in family {
+                if m.too_old_for(self.card) {
+                    return Some(format!("{} {TOO_NEW}", m.title));
+                }
                 if !self.accepted.has(m) {
                     return Some(format!("the licence of {} has not been accepted", m.title));
                 }
@@ -250,6 +274,9 @@ impl<'a> Shelf<'a> {
         }
         for r in m.requires.iter().filter(|r| r.applies(m, &params)) {
             if let Some(problem) = self.problem(r) {
+                if problem.ends_with(TOO_NEW) {
+                    return Err(format!("{}: {problem}. Choose another way under its settings", m.title));
+                }
                 let how = if r.model.is_some() { HOW.to_string() } else { format!("Run {}", r.setup.as_deref().unwrap_or("its setup script")) };
                 return Err(format!("{}: {problem}. {how}", m.title));
             }
@@ -366,6 +393,7 @@ pub fn overview(root: &Path, models: &[Model]) -> Result<Value, String> {
     let record = Accepted::read(root)?;
     let answered = record.is_some();
     let accepted = record.unwrap_or_default();
+    let card = sysinfo::generation();
     let list: Vec<Value> = models
         .iter()
         .map(|m| {
@@ -375,6 +403,7 @@ pub fn overview(root: &Path, models: &[Model]) -> Result<Value, String> {
             v["using"] = accepted.using.contains(&m.id).into();
             v["asks"] = m.asks().into();
             v["accepted"] = accepted.accepted.get(&m.id).filter(|_| m.asks() && accepted.has(m)).map(|a| a.at).into();
+            v["unfit"] = unfit(models, m, card).map(|why| why + ".").into();
             // Python programs that would come with it; several models can share one folder.
             v["programs"] = serde_json::json!(own_environment(root, m).map(|(folder, gb)| serde_json::json!({ "folder": folder, "gb": gb })));
             v
@@ -386,9 +415,15 @@ pub fn overview(root: &Path, models: &[Model]) -> Result<Value, String> {
         "models": list,
         "programs_waiting": !scripts.is_empty(),
         "programs_gb": programs_gb(root, &[], &scripts),
-        "free_gb": sysinfo::free_space(root).map(|b| b as f64 / 1e9),
+        "free_gb": free_gb(root),
         "computer": too_small(&sysinfo::gpus(), sysinfo::memory().map(|m| m.total)),
     }))
+}
+
+/// Why `m`, or a model it needs, cannot run on a card of this generation.
+fn unfit(models: &[Model], m: &Model, card: Option<f32>) -> Option<String> {
+    let family = with_needs(models, &BTreeSet::from([m.id.clone()]));
+    family.iter().find(|x| x.too_old_for(card)).map(|x| format!("{} {TOO_NEW}", if x.id == m.id { "It" } else { &x.title }))
 }
 
 /// Keep a choice made in the page: `ids` and what they need are used from now on. `accept` names the non-commercial
@@ -398,6 +433,9 @@ pub fn save_choice(root: &Path, models: &[Model], ids: &BTreeSet<String>, accept
         return Err(format!("there is no model {unknown:?}"));
     }
     let picked = with_needs(models, ids);
+    if let Some(m) = picked.iter().find(|m| m.too_old_for(sysinfo::generation())) {
+        return Err(format!("{} {TOO_NEW}.", m.title));
+    }
     let mut accepted = Accepted::read(root)?.unwrap_or_default();
     for m in picked.iter().filter(|m| m.asks() && accept.contains(&m.id)) {
         if !accepted.has(m) {
@@ -420,6 +458,11 @@ pub fn chosen(root: &Path, models: &[Model]) -> Vec<Model> {
 
 fn to_download(root: &Path, picked: &[Model]) -> f64 {
     picked.iter().filter(|m| !m.installed(root)).map(|m| m.size_gb).sum()
+}
+
+/// Space needed for a while on top of what the downloads keep. They are set up one after the other.
+fn passing_gb<'a>(wanted: impl Iterator<Item = &'a Model>) -> f64 {
+    wanted.map(Model::passing_gb).fold(0.0, f64::max)
 }
 
 fn terms_label(t: Terms) -> String {
@@ -449,6 +492,9 @@ fn model_lines(root: &Path, accepted: &Accepted, m: &Model, lead: &str) -> Vec<S
         format!("{pad}{}{}", if m.step.is_empty() { String::new() } else { format!("{}: ", m.step) }, m.purpose),
         format!("{pad}{} · {}", m.licence, terms_label(m.terms)),
     ];
+    if m.too_old_for(sysinfo::generation()) {
+        out.push(format!("{pad}{}", term::red(&format!("It {TOO_NEW}."))));
+    }
     if let Some(note) = &m.note {
         out.push(format!("{pad}{}", term::yellow(note)));
     }
@@ -534,11 +580,19 @@ fn accept(root: &Path, picked: Vec<Model>, adding: bool) -> Result<Vec<Model>, S
 
 /// Programs that have to be there before models can be fetched and used.
 /// Each with the space it takes in GB. What only some models need is named by the model itself (`env`).
-const ENVIRONMENTS: [(&str, &str, f64); 1] = [("stages/comfy/ComfyUI/main.py", "scripts/setup-comfy.sh", 7.0)];
+/// The small one comes first, so that a missing tool is known before the large download.
+const ENVIRONMENTS: [(&str, &str, f64); 2] =
+    [("stages/tools/node_modules/.bin/splat-transform", "scripts/setup-tools.sh", 0.3), ("stages/comfy/ComfyUI/main.py", "scripts/setup-comfy.sh", 7.0)];
 
 /// The environment still to be made for this model, with its size in GB.
 fn own_environment<'a>(root: &Path, m: &'a Model) -> Option<(&'a str, f64)> {
     m.env.as_deref().filter(|folder| !root.join(folder).exists()).map(|folder| (folder, m.env_gb))
+}
+
+/// Free space where the models go, in GB. That folder may be a link to another disk.
+fn free_gb(root: &Path) -> Option<f64> {
+    let models = root.join("models");
+    sysinfo::free_space(if models.exists() { &models } else { root }).map(|b| b as f64 / 1e9)
 }
 
 /// Space for the Python environments that are still to be made, in GB.
@@ -561,6 +615,14 @@ fn too_small(gpus: &[sysinfo::Gpu], memory: Option<u64>) -> Vec<String> {
             if g.total_mib < 7_500 { "On this card most jobs will stop." } else { "Splats from photos need about 7 GB free. Drawing a picture from a description needs about 9.5 GB free and will stop." }
         )),
         _ => {}
+    }
+    if let Some(g) = gpus.first() {
+        if g.generation.is_some_and(|n| n < 7.5) {
+            out.push(format!("The {} is too old: PyTorch no longer supports it. The oldest cards that work are the GTX 16 and RTX 20 series.", g.name));
+        }
+        if g.driver.split('.').next().and_then(|n| n.parse::<u32>().ok()).is_some_and(|n| n < 580) {
+            out.push(format!("The NVIDIA driver is version {}. Version 580 or newer is needed; no model runs before it is updated.", g.driver));
+        }
     }
     if let Some(bytes) = memory.filter(|b| *b < 24_000_000_000) {
         out.push(format!("This computer has {:.0} GB of memory. Some models need about 16 GB for themselves, so 32 GB is advised.", bytes as f64 / 1e9));
@@ -637,9 +699,13 @@ fn download(root: &Path, picked: &[Model]) -> Result<(), String> {
     if !scripts.is_empty() {
         println!("  {}", term::dim(&format!("and the programs that run them: up to {programs:.0} GB of Python environments")));
     }
-    let free = sysinfo::free_space(root).map(|b| b as f64 / 1e9);
+    let free = free_gb(root);
     println!("  {} {total:>6.1} GB{}", term::pad("Together", 34), free.map(|f| term::dim(&format!("   ({f:.0} GB free on this disk)"))).unwrap_or_default());
-    if free.is_some_and(|f| f < total + programs + 5.0) {
+    let passing = passing_gb(wanted.iter().copied());
+    if passing > 0.0 {
+        println!("  {}", term::dim(&format!("and for a while {passing:.0} GB more, until the files are converted")));
+    }
+    if free.is_some_and(|f| f < total + programs + passing + 5.0) {
         println!("  {}", term::red("That does not fit on this disk with room to work. Free some space, or choose fewer models."));
     }
     if !yes("\n  Download now?") {
@@ -661,7 +727,7 @@ fn pick_own(root: &Path, models: &[Model]) -> Option<BTreeSet<String>> {
     let accepted = Accepted::read(root).ok().flatten().unwrap_or_default();
     // Models that only come along with others are not offered by themselves.
     let mut offered: Vec<&Model> = Vec::new();
-    for (heading, side) in by_side(models.iter().filter(|m| !m.files.is_empty())) {
+    for (heading, side) in by_side(models.iter().filter(|m| !m.files.is_empty() && unfit(models, m, sysinfo::generation()).is_none())) {
         println!("\n{heading}\n");
         for m in side {
             offered.push(m);
@@ -690,8 +756,8 @@ fn pick_own(root: &Path, models: &[Model]) -> Option<BTreeSet<String>> {
 /// Ask which models to use, have their licences accepted and download them.
 /// Leaves everything as it is when the user decides later.
 pub fn choose(root: &Path, models: &[Model]) -> Result<(), String> {
-    let set = |name: &str| with_needs(models, &models.iter().filter(|m| m.sets.iter().any(|s| s == name)).map(|m| m.id.clone()).collect());
-    let (commercial, best) = (set("commercial"), set("best"));
+    let set = |name: &str| with_needs(models, &models.iter().filter(|m| m.sets.iter().any(|s| s == name) && unfit(models, m, sysinfo::generation()).is_none()).map(|m| m.id.clone()).collect());
+    let (small, commercial, best) = (set("small"), set("commercial"), set("best"));
     let size = |picked: &[Model]| {
         let (all, left) = (picked.iter().map(|m| m.size_gb).sum::<f64>(), to_download(root, picked));
         if left < 0.05 { format!("{all:.0} GB, all on this computer") } else if all - left < 0.05 { format!("{all:.0} GB to download") } else { format!("{all:.0} GB, {left:.0} GB still to download") }
@@ -703,23 +769,26 @@ pub fn choose(root: &Path, models: &[Model]) -> Result<(), String> {
     println!("  Selenarie comes without models. Choose the ones you want; you can change your mind later here or");
     println!("  under Models in the page. Only non-commercial models ask you to accept their licence first.");
     println!("  Jobs use only what you choose here. Models left out later stay on the disk, unused.");
-    println!("\n  {}  {} {}", term::bold("1"), term::bold("Commercial set"), term::dim(&format!("· {}", size(&commercial))));
+    println!("\n  {}  {} {}", term::bold("1"), term::bold("Small start"), term::dim(&format!("· {}", size(&small))));
+    println!("     Enough to make a splat from a photo. The rest can come later; nothing to accept.");
+    println!("\n  {}  {} {}", term::bold("2"), term::bold("Commercial set"), term::dim(&format!("· {}", size(&commercial))));
     println!("     Only models whose licences allow commercial use, some within limits; nothing to accept.");
-    println!("\n  {}  {} {}", term::bold("2"), term::bold("Best quality"), term::dim(&format!("· {}", size(&best))));
+    println!("\n  {}  {} {}", term::bold("3"), term::bold("Best quality"), term::dim(&format!("· {}", size(&best))));
     println!("     {}", term::yellow("Adds non-commercial models, whose licences you are asked to accept."));
-    println!("\n  {}  {}", term::bold("3"), term::bold("Pick your own"));
-    println!("\n  {}  {}", term::bold("4"), term::bold("Decide later"));
+    println!("\n  {}  {}", term::bold("4"), term::bold("Pick your own"));
+    println!("\n  {}  {}", term::bold("5"), term::bold("Decide later"));
     println!("     Selenarie starts, but cannot run jobs yet.");
     let picked = loop {
-        match ask("\n  Your choice [1-4]:").as_deref() {
-            Some("1") => break commercial,
-            Some("2") => break best,
-            Some("3") => match pick_own(root, models) {
+        match ask("\n  Your choice [1-5]:").as_deref() {
+            Some("1") => break small,
+            Some("2") => break commercial,
+            Some("3") => break best,
+            Some("4") => match pick_own(root, models) {
                 Some(ids) => break with_needs(models, &ids),
                 None => return Ok(()),
             },
-            Some("4") | None => return Ok(()),
-            _ => println!("  Please type 1, 2, 3 or 4."),
+            Some("5") | None => return Ok(()),
+            _ => println!("  Please type a number from 1 to 5."),
         }
     };
     let keep = accept(root, picked, false)?;
@@ -735,7 +804,11 @@ pub fn add(root: &Path, models: &[Model], ids: &[String]) -> Result<(), String> 
     if let Some(unknown) = ids.iter().find(|id| !models.iter().any(|m| &m.id == *id)) {
         return Err(format!("no model {unknown:?}; see `studio models list`"));
     }
-    let keep = accept(root, with_needs(models, &ids.iter().cloned().collect()), true)?;
+    let wanted = with_needs(models, &ids.iter().cloned().collect());
+    if let Some(m) = wanted.iter().find(|m| m.too_old_for(sysinfo::generation())) {
+        return Err(format!("{} {TOO_NEW}", m.title));
+    }
+    let keep = accept(root, wanted, true)?;
     download(root, &keep)
 }
 
@@ -750,10 +823,40 @@ mod tests {
 
     #[test]
     fn a_small_computer_is_told_before_the_download() {
-        let card = |total_mib| sysinfo::Gpu { name: "Card".into(), total_mib, used_mib: 0, driver: String::new(), utilization: None, temperature: None };
+        let card = |total_mib| sysinfo::Gpu { name: "Card".into(), total_mib, used_mib: 0, driver: "620.85.02".into(), utilization: None, temperature: None, generation: Some(8.9) };
         assert!(too_small(&[card(12_282)], Some(33_000_000_000)).is_empty());
         assert_eq!(too_small(&[card(8_188)], Some(16_000_000_000)).len(), 2);
         assert_eq!(too_small(&[], None).len(), 1);
+        let old = sysinfo::Gpu { driver: "570.1".into(), generation: Some(6.1), ..card(12_282) };
+        assert_eq!(too_small(&[old], None).len(), 2);
+    }
+
+    #[test]
+    fn a_model_older_than_the_card_is_not_used() {
+        let mut models = parse(LIST).unwrap();
+        models[1].newest_card = Some(9.0);
+        assert!(unfit(&models, &models[2], Some(8.9)).is_none() && unfit(&models, &models[2], None).is_none());
+        assert!(unfit(&models, &models[2], Some(12.0)).unwrap().starts_with("Base"));
+        assert!(unfit(&models, &models[1], Some(12.0)).unwrap().starts_with("It"));
+        assert!(unfit(&models, &models[0], Some(12.0)).is_none());
+        let stage = Manifest::parse(STAGE, Path::new("/x/texture")).unwrap();
+        let root = folder("card", &["open", "base", "sharp"]);
+        let mut accepted = Accepted { using: models.iter().map(|m| m.id.clone()).collect(), ..Default::default() };
+        accepted.add(&models[2]);
+        let shelf = |card| Shelf { root: &root, models: &models, accepted: accepted.clone(), card };
+        let painter = |card| shelf(card).resolve(&stage, &Map::new()).unwrap()["painter"].as_str().unwrap().to_string();
+        assert_eq!((painter(Some(8.6)), painter(Some(12.0))), ("sharp".into(), "open".into()));
+        let error = shelf(Some(12.0)).resolve(&stage, serde_json::json!({"painter": "sharp"}).as_object().unwrap()).unwrap_err();
+        assert!(error.contains("older than the card") && !error.contains("Choose it"), "{error}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn space_for_converting_is_counted_once() {
+        let mut models = parse(LIST).unwrap();
+        (models[0].peak_gb, models[1].peak_gb) = (Some(4.0), Some(12.0));
+        assert_eq!(passing_gb(models.iter()), 10.0);
+        assert_eq!(passing_gb(models[2..].iter()), 0.0);
     }
 
     #[test]
@@ -954,10 +1057,10 @@ mod tests {
             let family = with_needs(&models, &BTreeSet::from([m.id.clone()]));
             assert!(m.asks() || !family.iter().any(Model::asks), "{} is listed as commercial but needs a non-commercial model", m.id);
         }
-        for set in ["commercial", "best"] {
+        for set in ["small", "commercial", "best"] {
             let picked = with_needs(&models, &models.iter().filter(|m| m.sets.iter().any(|s| s == set)).map(|m| m.id.clone()).collect());
             assert!(missing_groups(&models, &picked).is_empty(), "{set} cannot run a job");
-            assert!(set != "commercial" || picked.iter().all(|m| m.terms != Terms::NonCommercial));
+            assert!(set == "best" || picked.iter().all(|m| m.terms != Terms::NonCommercial));
         }
     }
 }

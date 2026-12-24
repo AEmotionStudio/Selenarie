@@ -10,6 +10,7 @@
 # video model that belongs to it is not fetched.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+source "$ROOT/scripts/common.sh"
 PY=$ROOT/stages/place/.venv/bin/python
 CODE=$ROOT/stages/place/vendor/NeoVerse
 COMMIT=bb97880d3f6d5cb06b2fcccc8ca889e0988daa4d
@@ -18,30 +19,17 @@ URL=https://huggingface.co/Yuppie1204/NeoVerse/resolve/d6d6990358b088c960175243a
 SUM=fd87ca703cf026c19e345e08f68292ae5a43e34d77ff20c7b49b78907e10f5c9
 
 "$PY" -c 'import einops, gsplat, safetensors, scipy' 2>/dev/null || "$ROOT/scripts/setup-place.sh"
-if [ ! -f "$CODE/diffsynth/auxiliary_models/worldmirror/models/models/visual_transformer.py" ]; then
-  mkdir -p "$(dirname "$CODE")"
-  [ -d "$CODE/.git" ] || git clone --filter=blob:none --no-checkout https://github.com/IamCreateAI/NeoVerse "$CODE"
-  # Its example videos are large and not needed.
-  git -C "$CODE" sparse-checkout set --no-cone '/LICENSE.txt' '/README.md' '/diffsynth/auxiliary_models/worldmirror/'
-  git -C "$CODE" checkout -q "$COMMIT"
-fi
+# Its example videos are large and not needed.
+code https://github.com/IamCreateAI/NeoVerse "$COMMIT" "$CODE" '/LICENSE.txt' '/README.md' '/diffsynth/auxiliary_models/worldmirror/'
 # Which splat belongs to which moment is written down by the motion stage. That needs little; scripts/setup-motion.sh adds the rest when it is run.
 MOTION=$ROOT/stages/motion/.venv
 [ -x "$MOTION/bin/python" ] || uv venv --python 3.12 "$MOTION"
 "$MOTION/bin/python" -c 'import numpy, scipy, PIL' 2>/dev/null || uv pip install --python "$MOTION/bin/python" numpy scipy pillow
 mkdir -p "$(dirname "$OUT")"
 if [ ! -s "$OUT" ]; then
-  if [ ! -s "$OUT.ckpt" ]; then
-    echo "reconstructor.ckpt (6 GB)"
-    curl -fL -C - --retry 5 -sS -o "$OUT.download" "$URL"
-    mv "$OUT.download" "$OUT.ckpt"
-  fi
-  if [ "$(sha256sum "$OUT.ckpt" | cut -d' ' -f1)" != "$SUM" ]; then
-    rm -f "$OUT.ckpt"
-    echo "The weights are not the file Selenarie was tested with, or they arrived damaged. Run this again." >&2
-    exit 1
-  fi
-  "$ROOT/scripts/capped.sh" "$PY" -I -c 'import sys, torch
+  for old in "$OUT.download" "$OUT.ckpt"; do if [ -e "$old" ]; then mv "$old" "$OUT.ckpt.part"; fi; done # not checked yet, or left by an older version
+  get "$SUM" "$URL" "$OUT.ckpt"
+  capped "$PY" -I -c 'import sys, torch
 from safetensors.torch import save_file
 state = torch.load(sys.argv[1], map_location="cpu", weights_only=True, mmap=True)
 names = {"gs_renderer.gs_head_dynamic.": "splats."}

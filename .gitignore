@@ -11,6 +11,7 @@ dist/
 /stages/comfy/ComfyUI/
 /stages/comfy/extra_model_paths.yaml
 /stages/*/vendor/
+/stages/motion/wheels/
 .env
 .env.*
 *.log

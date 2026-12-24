@@ -1,0 +1,57 @@
+# Third-party notices
+
+Selenarie itself is under the GNU General Public License, version 3 ([LICENSE](LICENSE)). This file lists the work of others that is included in this repository or built into the program, and points to what is downloaded when you set it up.
+
+## Included in this repository
+
+| What | Where | Licence |
+|---|---|---|
+| [gsplat](https://github.com/nerfstudio-project/gsplat) 1.6.0, by the Nerfstudio Team and contributors, with parts by NVIDIA. Compiled from commit `512d366b67073d77ca099ede742683c165dfc23b` without changes to its code, and without the parts Selenarie does not use; `scripts/build-wheels.sh` does it again. It contains [GLM](https://github.com/g-truc/glm) (MIT) by G-Truc Creation. | `vendor/wheels` | Apache-2.0, see [gsplat-LICENSE](vendor/wheels/gsplat-LICENSE) |
+| YuNet, a face finder by Shiqi Yu, from [OpenCV Zoo](https://github.com/opencv/opencv_zoo) | `stages/assets` | MIT, see [face_detection_yunet.LICENSE](stages/assets/face_detection_yunet.LICENSE) |
+
+## Built into the page
+
+[three.js](https://github.com/mrdoob/three.js), [Svelte](https://github.com/sveltejs/svelte) and [Spark](https://github.com/sparkjsdev/spark) are fetched when the page is built. They are also in every *Web page that moves* you export, so keep their notices with it when you pass it on. All three are under this licence:
+
+```
+MIT License
+
+Copyright © 2010-2026 three.js authors
+Copyright (c) 2016-2026 Svelte Contributors
+Copyright © 2025 WORLD LABS TECHNOLOGIES, INC. (Spark)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Built into the server
+
+The Rust crates named in `app/server/Cargo.lock`, under MIT, Apache-2.0, BSD and similar permissive licences. Whoever passes on a built copy has to include their notices with it.
+
+## Downloaded when you set Selenarie up
+
+None of this is part of the repository. Each item is downloaded to your computer and stays under its own licence.
+
+| Program | Licence |
+|---|---|
+| [ComfyUI](https://github.com/comfyanonymous/ComfyUI) | GPL-3.0 |
+| [splat-transform](https://github.com/playcanvas/splat-transform) and PlayCanvas | MIT |
+| [COLMAP](https://github.com/colmap/colmap), as pycolmap | BSD-3-Clause |
+| Python packages, among them PyTorch and NVIDIA's CUDA libraries | those of their publishers |
+
+The code and the weights of the models are listed in `stages/models.toml` with their licences and sources. The page shows each before it is downloaded, and the top of every `scripts/setup-*.sh` names what that script fetches and under which terms.

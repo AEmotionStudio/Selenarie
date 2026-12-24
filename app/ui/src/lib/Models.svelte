@@ -8,11 +8,12 @@
   const models = $derived(list.models);
   const byId = $derived(new Map(models.map((m) => [m.id, m])));
   const offered = $derived(models.filter((m) => m.files.length));
-  const inSet = (name: string) => offered.filter((m) => m.sets.includes(name)).map((m) => m.id);
+  const fits = (m: Model) => !m.unfit;
+  const inSet = (name: string) => offered.filter((m) => fits(m) && m.sets.includes(name)).map((m) => m.id);
 
-  // What the user ticked; `picked` adds what those models need. The first time, the commercial set is ticked.
+  // What the user ticked; `picked` adds what those models need. The first time, the smallest set is ticked.
   // svelte-ignore state_referenced_locally
-  const ticked = new SvelteSet<string>(list.answered ? offered.filter((m) => m.using).map((m) => m.id) : inSet("commercial"));
+  const ticked = new SvelteSet<string>(list.answered ? offered.filter((m) => m.using && fits(m)).map((m) => m.id) : inSet("small"));
   const agreed = new SvelteSet<string>();
   let saving = $state(false);
   let problem = $state("");
@@ -55,11 +56,21 @@
   const missing = $derived(chosen.filter((m) => !m.installed));
   const newer = $derived(chosen.some((m) => m.outdated) || (chosen.length > 0 && list.programs_waiting));
   const gb = $derived(missing.reduce((sum, m) => sum + m.size_gb, 0));
-  const programs = $derived.by(() => {
+  // One after the other is set up, so only the largest of these counts.
+  const passing = $derived(Math.max(0, ...missing.map((m) => (m.peak_gb ?? 0) - m.size_gb)));
+  const programsFor = (missing: Model[]) => {
     const own = new Map(missing.flatMap((m) => (m.programs ? [[m.programs.folder, m.programs.gb] as const] : [])));
-    return (chosen.length ? list.programs_gb : 0) + [...own.values()].reduce((a, b) => a + b, 0);
-  });
-  const tooBig = $derived(list.free_gb != null && gb + programs > 0 && gb + programs + 5 > list.free_gb);
+    return list.programs_gb + [...own.values()].reduce((a, b) => a + b, 0);
+  };
+  const programs = $derived(chosen.length ? programsFor(missing) : 0);
+  const tooBig = $derived(list.free_gb != null && gb + programs > 0 && gb + programs + passing + 5 > list.free_gb);
+  /** What a ready-made choice still takes on the disk, with its programs. */
+  const left = (name: string) => {
+    const set = family(inSet(name));
+    const missing = models.filter((m) => set.has(m.id) && !m.installed);
+    const all = missing.reduce((sum, m) => sum + m.size_gb, 0) + programsFor(missing);
+    return all > 0.05 ? size(all) : "on this computer";
+  };
   const GROUPS: Record<string, string> = { cutout: "the cut-out", splat: "the splat" };
   const without = $derived(Object.keys(GROUPS).filter((g) => models.some((m) => m.group === g) && !chosen.some((m) => m.group === g)));
 
@@ -95,12 +106,13 @@
   {@const needs = picked.has(m.id) ? neededBy(m) : []}
   <li class:picked={picked.has(m.id)}>
     <label class="head">
-      <input type="checkbox" checked={picked.has(m.id)} disabled={needs.length > 0} onchange={(e) => tick(m, e.currentTarget.checked)} />
+      <input type="checkbox" checked={picked.has(m.id)} disabled={needs.length > 0 || !!m.unfit} onchange={(e) => tick(m, e.currentTarget.checked)} />
       <strong>{m.title}</strong>
       <span class="size">{m.installed ? "On this computer" : size(m.size_gb)}</span>
     </label>
     <p>{m.use}</p>
     <p class="terms"><a href={m.url} target="_blank" rel="noreferrer">{m.licence}</a></p>
+    {#if m.unfit}<p class="limits">{m.unfit}</p>{/if}
     {#if m.note}<p class={m.terms === "open" ? "terms" : "limits"}>{m.note}</p>{/if}
     {#if m.instead}<p><b>For commercial work:</b> {m.instead}</p>{/if}
     {#if needs.length}<p class="terms">Needed by {needs.join("; ")}.</p>{/if}
@@ -136,10 +148,12 @@
   <div class="body">
     {#each list.computer as why}<p class="limits">{why}</p>{/each}
     <div class="sets" role="group" aria-label="Ready-made choices">
-      <button type="button" class:on={isSet("commercial")} onclick={() => use(inSet("commercial"))}>Commercial set</button>
-      <button type="button" class:on={isSet("best")} onclick={() => use(inSet("best"))}>Best quality, with non-commercial models</button>
+      <button type="button" class:on={isSet("small")} onclick={() => use(inSet("small"))}>Small start <small>{left("small")}</small></button>
+      <button type="button" class:on={isSet("commercial")} onclick={() => use(inSet("commercial"))}>Commercial set <small>{left("commercial")}</small></button>
+      <button type="button" class:on={isSet("best")} onclick={() => use(inSet("best"))}>Best quality, with non-commercial models <small>{left("best")}</small></button>
       <button type="button" class:on={!picked.size} onclick={() => use([])}>None</button>
     </div>
+    <p class="terms hint">The small start makes splats from photos. People, heads, places, movement and drawing from words have models of their own below.</p>
     <div class="sides">
       <section aria-labelledby="models-commercial">
         <h3 id="models-commercial">For commercial use</h3>
@@ -177,7 +191,7 @@
         {#if unanswered.length}
           Accept the licence of {unanswered.map((m) => m.title).join("; ")} first, or untick {unanswered.length > 1 ? "them" : "it"}.
         {:else if missing.length}
-          To download: {missing.map((m) => m.title).join("; ")}{programs ? `; and up to ${programs.toFixed(0)} GB of programs` : ""}.
+          To download: {missing.map((m) => m.title).join("; ")}{programs ? `; and up to ${size(programs)} of programs` : ""}.{passing > 0.5 ? ` For a while it takes ${size(passing)} more on the disk.` : ""}
         {:else if newer}
           There are newer programs for your models.
         {:else if picked.size}
@@ -186,7 +200,7 @@
       </span>
       {#if download?.running}<button type="button" onclick={stop}>Stop download</button>{/if}
       <button type="button" class="primary" disabled={saving || unanswered.length > 0} onclick={save}>
-        {download?.running ? "Save" : missing.length ? `Save and download ${size(gb)}` : newer ? "Save and update" : "Save"}
+        {download?.running ? "Save" : missing.length ? `Save and download ${size(gb + programs)}` : newer ? "Save and update" : "Save"}
       </button>
     </div>
   </footer>
@@ -268,6 +282,13 @@
     border-color: var(--accent);
     background: var(--accent-soft);
     color: var(--accent);
+  }
+  .sets small {
+    margin-left: 0.3rem;
+    color: var(--muted);
+  }
+  .hint {
+    margin: -0.6rem 0 1rem;
   }
   .sides {
     display: grid;

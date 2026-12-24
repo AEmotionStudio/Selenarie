@@ -19,6 +19,7 @@
 # and written as safetensors; the originals are deleted.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+source "$ROOT/scripts/common.sh"
 STAGE=$ROOT/stages/face
 PY=$STAGE/.venv/bin/python
 PEOPLE=$ROOT/stages/people
@@ -34,24 +35,7 @@ fi
 uv pip install --python "$PY" --index-strategy unsafe-best-match --extra-index-url "$CUDA" -r "$ROOT/scripts/versions/face.txt"
 
 CODE=$STAGE/vendor/UIKA
-if [ "$(git -C "$CODE" rev-parse HEAD 2>/dev/null)" != "$UIKA" ]; then
-  mkdir -p "$CODE"
-  [ -d "$CODE/.git" ] || { git -C "$CODE" init -q; git -C "$CODE" remote add origin https://github.com/robbyant-research/UIKA; }
-  git -C "$CODE" fetch -q --depth 1 origin "$UIKA"
-  git -C "$CODE" -c advice.detachedHead=false checkout -q FETCH_HEAD
-fi
-get() { # sha256, address, target
-  if [ -s "$3" ]; then return; fi
-  mkdir -p "$(dirname "$3")"
-  echo "$(basename "$3")"
-  curl -fL -C - --retry 5 -sS -o "$3.part" "$2"
-  if [ "$(sha256sum "$3.part" | cut -d' ' -f1)" != "$1" ]; then
-    rm -f "${3:?}.part"
-    echo "$(basename "$3") is not the file Selenarie was tested with, or it arrived damaged. Run this again." >&2
-    exit 1
-  fi
-  mv "$3.part" "$3"
-}
+code https://github.com/robbyant-research/UIKA "$UIKA" "$CODE"
 HF=https://huggingface.co
 NEW=$MODELS/original
 FLAME=$MODELS/flame
@@ -67,14 +51,14 @@ fi
 if [ ! -s "$MODELS/shapes.safetensors" ]; then
   get f8a1e10301937ac9d6169bf46d1bb9a1e73725a31e380f67d5fca3f12f92ef24 "$HF/3DAIGC/LAM-assets/resolve/284d3198e8a89cefba386ef83cb5f19034ff3910/LAM_human_model.tar" "$NEW/flame.tar"
   tar -xf "$NEW/flame.tar" -C "$NEW" --no-same-owner --strip-components=3 --wildcards '*/flame/flame2023.pkl' '*/flame/flame_arkit_bs.npy'
-  "$PEOPLE/.venv/bin/python" "$PEOPLE/safefiles.py" "$NEW/flame" "$FLAME" flame2023.pkl
-  "$PEOPLE/.venv/bin/python" "$PEOPLE/safefiles.py" "$NEW/flame" "$NEW" flame_arkit_bs.npy
+  capped "$PEOPLE/.venv/bin/python" "$PEOPLE/safefiles.py" "$NEW/flame" "$FLAME" flame2023.pkl
+  capped "$PEOPLE/.venv/bin/python" "$PEOPLE/safefiles.py" "$NEW/flame" "$NEW" flame_arkit_bs.npy
   mv "$NEW/flame_arkit_bs.npy.safetensors" "$MODELS/shapes.safetensors"
 fi
 if [ ! -s "$MODELS/voice.safetensors" ]; then
   get 0877f419b1b7b6856479b743b71625ad478f97434404e91288f9f0d6d516b97a "$HF/3DAIGC/LAM_audio2exp/resolve/0fe5f4dbb283ec7d9c01688681e6e4b6ac314858/LAM_audio2exp_streaming.tar" "$NEW/voice.tar"
   tar -xf "$NEW/voice.tar" -C "$NEW" --no-same-owner --strip-components=1 pretrained_models/lam_audio2exp_streaming.tar
-  "$PY" "$STAGE/files.py" voice "$NEW/lam_audio2exp_streaming.tar" "$NEW/voice.safetensors"
+  capped "$PY" "$STAGE/files.py" voice "$NEW/lam_audio2exp_streaming.tar" "$NEW/voice.safetensors"
   mv "$NEW/voice.safetensors" "$MODELS/voice.safetensors"
 fi
 KOKORO=$HF/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987
@@ -93,7 +77,7 @@ cdd4c37003805104d1d08fb1e05855c8fb2c68de24ca6e71f264a30aaa59eefd bf_isabella
 d44935f3135257a9064df99f007fc1342ff1aa767552b4a4fa4c3b2e6e59079c bm_fable
 f1bc812213dc59774769e5c80004b13eeb79bd78130b11b2d7f934542dab811b bm_george
 EOF
-  "$PY" "$STAGE/files.py" speech "$NEW/kokoro.pth" "$NEW/voices" "$MODELS/kokoro"
+  capped "$PY" "$STAGE/files.py" speech "$NEW/kokoro.pth" "$NEW/voices" "$MODELS/kokoro"
 fi
 rm -rf "${NEW:?}"
 

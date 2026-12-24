@@ -20,26 +20,57 @@ In the viewer you can cut parts away with a lasso or a box, and compare two spla
 
 ## What you need
 
-- Linux and an NVIDIA graphics card. It was built and tested on an RTX 4070 with 12 GB; making a splat needs about 7 GB free.
-- 16 GB of memory should be enough for photos; drawing from a description needs more.
-- About 7 GB of disk space for the programs and 4 GB for the smallest set of models.
-- For moving splats, 32 GB of memory and about 20 GB more disk space (14 GB of models and 6 GB of programs), and another 37 GB to describe the movement in words. The graphics card should be free of other work.
-- For people, 14 GB more disk space (8 GB of models and 6 GB of programs). To move them, another 8 GB for movements in words and 8 GB more for those from a video.
-- For heads that talk, 18 GB more disk space (6 GB of models and 12 GB of programs, half of which people use as well).
-- For places, 6 GB more disk space for programs, 3.3 GB for the one that needs only a few photos (9.3 GB while it is set up), and 3 GB for the model that makes one from a single photo, or 14 GB to have its surroundings made up as well (39 GB while it is set up). For scenes that move, 3.5 GB (11 GB while it is set up). For people just as filmed, 13 GB (28 GB while it is set up), and what finds the movement in a video, listed above.
-- `git`, `uv`, `node`, `pnpm`, `ffmpeg` and Rust.
+- **Linux**, 64-bit, as new as Ubuntu 22.04 or newer. It does not run on Windows or macOS.
+- **An NVIDIA graphics card**, with NVIDIA's driver 580 or newer. AMD and Intel cards do not work. It was built and tested on an RTX 4070 with 12 GB; making a splat needs about 7 GB free.
+
+  | Card | What works |
+  |---|---|
+  | RTX 40 | Everything; this is what it was tested on |
+  | RTX 20 and 30, GTX 16 | Meant to work, not tried yet; mind the graphics memory |
+  | RTX 50 | Not tried yet. LHM++ (people), UIKA (heads), SAM 3D Objects and ReconViaGen (several photos of one object) cannot run, because their programs are older than the card; the page marks them |
+  | GTX 10 and older | Nothing |
+
+- **Memory:** 32 GB is advised. 16 GB should be enough for photos; drawing from a description needs more.
+- **Disk space:** about 11 GB for the small start, which makes splats from photos: 7 GB of programs and 4 GB of models. The page shows what your choice takes before it downloads anything.
+
+  | For | More disk space | While it is set up |
+  |---|---|---|
+  | Drawing from a description | 8 to 17 GB | |
+  | Several photos of one object | 15 GB | |
+  | People | 14 GB | |
+  | Moving people: by words, from a video | 8 GB, and 8 GB more | |
+  | Heads that talk | 18 GB, 6 of them shared with people | |
+  | Moving splats | 20 GB, and 37 GB for movements in words | |
+  | Places | 6 GB of programs, which the next five need too | |
+  | – from a few photos | 3 GB | 9 GB |
+  | – from a single photo | 3 GB | 6 GB |
+  | – with made-up surroundings | 14 GB | 39 GB |
+  | – scenes that move | 4 GB | 11 GB |
+  | – people just as filmed | 13 GB, and what finds the movement in a video | 28 GB |
+
+- **These programs:**
+
+  | Program | Version | Where from |
+  |---|---|---|
+  | git, curl, ffmpeg, a C compiler (gcc) | any | your system's package manager |
+  | [uv](https://docs.astral.sh/uv) | any recent one | its website; it also gets the right Python |
+  | [Node.js](https://nodejs.org) | 22.12 or newer | its website; Ubuntu 24.04's own is too old |
+  | [pnpm](https://pnpm.io) | 12 or newer | `npm install --global pnpm` |
+  | [Rust](https://rustup.rs) | 1.89 or newer | rustup; Ubuntu 24.04's own is too old |
 
 ## Start
 
 ```sh
-scripts/setup-comfy.sh    # a private copy of ComfyUI, which runs the models
-scripts/setup-tools.sh    # the splat converter
+git clone https://github.com/AEmotionStudio/Selenarie.git
+cd Selenarie
 scripts/studio.sh         # builds the page and the server, and prints the address to open
 ```
 
-The page asks which models you want and downloads them. Everything runs on your computer, and the page answers only to it.
+When something is missing, it says what. The page asks which models you want and downloads them, with the programs that run them; the first time that takes a while. Everything runs on your computer, and the page answers only to it.
 
 When another program is using the graphics card or the memory, a job waits until there is room, for up to 12 hours, and the jobs behind it wait too. Nothing begins with less than 4 GB free on the disk. You can change both with `STUDIO_WAIT_MINUTES` and `STUDIO_MIN_FREE_DISK_GB`.
+
+Each step may use up to 20 GB of memory, and always leaves 3 GB to your other programs. `STUDIO_MEM_MAX=12G` lowers that.
 
 From a terminal:
 
@@ -57,7 +88,6 @@ Under **How it moves**, choose *words* and write one movement in a sentence ("it
 - After the driving video is made, the job waits, so that you can look at it before the splat follows.
 - People made with LHM++ move in a better and faster way; see **People**.
 - **ActionMeshV2, which finds the movement, is for non-commercial use only, and so are the moving splats it makes.** The still splat and films of it are not affected.
-- `scripts/setup-motion.sh` needs a ready-made part that fits RTX 40 cards on a recent Linux. On other computers it builds that part, which needs NVIDIA's CUDA toolkit 13 and takes about three hours.
 
 ```sh
 scripts/studio.sh run --video clip.mp4                    # splat and movement from one video
@@ -191,6 +221,12 @@ For people and characters a large photo helps: the face is taken from it at full
 - The PLY has y pointing down, as most splat files do. Half a turn around z puts it upright, with the front facing you. In the SPZ y points up, as its rules say. An SPZ from a program that ignores them opens upside down here: set *Tilt* to 180.
 - Each model has a licence of its own. The page shows it before you download, and every job on the page lists the models that made it.
 
+## Updating, moving and removing
+
+- **Update:** `git pull`, then start it again. When newer programs belong to your models, the page offers them under **Models**.
+- **Move:** stop it, move the whole folder, start it again.
+- **Remove:** everything is in this one folder: your splats in `jobs`, the models in `models`. Delete the folder and it is gone. Only uv keeps copies of Python packages elsewhere, which other projects may use too; `uv cache clean` deletes them.
+
 ## Working on it
 
 - `app/server` (Rust) keeps the queue and serves the page, `app/ui` (Svelte) is the page.
@@ -203,6 +239,8 @@ For people and characters a large photo helps: the face is taken from it at full
 stages/comfy/.venv/bin/python -m pytest stages/tests     # needs: uv pip install pytest
 ```
 
+gsplat, which fits places and moving splats, has no ready-made release for this version of PyTorch. The one in `vendor/wheels` is for the GTX 16 and RTX 20 to 50 series. Where it does not work the setup builds one, which needs NVIDIA's CUDA toolkit 13; `scripts/build-wheels.sh` makes it anew.
+
 ## Licence
 
-GPL-3.0 (see `LICENSE`). The models, ComfyUI and the converter are separate works under their own licences and are not included. The face finder in `stages/assets` is YuNet by Shiqi Yu, under the MIT licence.
+GPL-3.0 (see [LICENSE](LICENSE)). The models, ComfyUI and the converter are separate works under their own licences and are not included. What is included of others is listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

@@ -17,6 +17,9 @@
 #              ComfyUI model folder, `sha256` the file this studio was tested with
 #   run        scripts to run afterwards
 #   env        a Python environment only this model needs, and env_gb its size
+#   peak_gb    disk space it takes while it is set up, where that is more than size_gb
+#   newest_card  the newest generation of graphics cards its programs know, where they do
+#              not know all: 9 leaves out the RTX 50 series (generation 12)
 #
 # Licences of the splat models and of what moves people and heads read on 2026-12-22
 # and 23, of the others on 2026-12-19. They can change; the publisher's page is what
@@ -112,7 +115,7 @@ size_gb = 0.4
 licence = "MIT"
 url = "https://huggingface.co/ZhengPeng7/BiRefNet"
 terms = "open"
-sets = ["commercial", "best"]
+sets = ["small", "commercial", "best"]
 files = ["comfy:background_removal/birefnet.safetensors"]
 downloads = [
   { repo = "Comfy-Org/BiRefNet", revision = "884af709e9b795d89dafbf97f29c8d6a2386f5c6", file = "background_removal/birefnet.safetensors", sha256 = "9ab37426bf4de0567af6b5d21b16151357149139362e6e8992021b8ce356a154", to = "background_removal" },
@@ -144,7 +147,7 @@ size_gb = 1.3
 licence = "Apache-2.0"
 url = "https://huggingface.co/Comfy-Org/Idol"
 terms = "open"
-sets = ["commercial", "best"]
+sets = ["small", "commercial", "best"]
 needs = ["dinov3"]
 files = ["comfy:diffusion_models/idol_fp16.safetensors", "comfy:vae/idol_decoder_fp16.safetensors"]
 downloads = [
@@ -176,6 +179,8 @@ title = "SAM 3D Objects"
 use = "Makes the splat from one photo of a real, everyday thing; cleaner hidden sides than Idol, less exact patterns"
 step = "Splat"
 size_gb = 4.8
+newest_card = 9
+peak_gb = 13
 licence = "SAM License"
 url = "https://huggingface.co/facebook/sam-3d-objects"
 terms = "conditions"
@@ -201,6 +206,7 @@ title = "LHM++"
 use = "Makes the splat of a person or human-like character, from one to eight photos"
 step = "Splat"
 size_gb = 7.6
+newest_card = 9
 licence = "Apache-2.0, with SMPL-X and FLAME files for non-commercial use"
 url = "https://github.com/aigc3d/LHM-plusplus"
 terms = "noncommercial"
@@ -223,6 +229,7 @@ title = "UIKA"
 use = "Makes the splat of a head that can move its face, from one to eight photos"
 step = "Splat"
 size_gb = 5.0
+newest_card = 9
 licence = "MIT, with FLAME files for non-commercial use"
 url = "https://huggingface.co/Yuukki/UIKA"
 terms = "noncommercial"
@@ -285,6 +292,7 @@ title = "GEM-X"
 use = "Makes a person move as someone does in a video, by their skeleton"
 step = "Motion"
 size_gb = 7.6
+peak_gb = 12
 licence = "Apache-2.0"
 url = "https://huggingface.co/nvidia/GEM-X"
 terms = "open"
@@ -306,6 +314,8 @@ title = "ReconViaGen"
 use = "Makes the splat of one object from two to eight photos of its sides"
 step = "Splat"
 size_gb = 9.3
+newest_card = 9
+peak_gb = 10.5
 licence = "MIT, with a part built on VGGT, which is CC BY-NC 4.0"
 url = "https://huggingface.co/Stable-X/trellis-vggt-v0-2"
 terms = "noncommercial"
@@ -345,6 +355,7 @@ title = "SHARP"
 use = "Make a place from a single photo, for small camera moves"
 step = "Place"
 size_gb = 2.8
+peak_gb = 5.6
 licence = "Apple Machine Learning Research Model License"
 url = "https://huggingface.co/apple/Sharp"
 terms = "noncommercial"
@@ -359,6 +370,7 @@ title = "ZipSplat"
 use = "Makes a place from only a few photos, or where the usual way finds no hold, in under a minute"
 step = "Place"
 size_gb = 3.3
+peak_gb = 9.3
 licence = "CC BY-NC 4.0"
 url = "https://huggingface.co/veichta/zipsplat"
 terms = "noncommercial"
@@ -374,6 +386,7 @@ title = "FlashWorld"
 use = "Makes up everything around a single photo, so that you can turn or walk in it"
 step = "Place"
 size_gb = 10.6
+peak_gb = 36
 licence = "CC BY-NC-SA 4.0"
 url = "https://huggingface.co/imlixinyang/FlashWorld"
 terms = "noncommercial"
@@ -394,6 +407,7 @@ title = "NeoVerse"
 use = "Makes a scene that moves from a short video"
 step = "Place"
 size_gb = 3.5
+peak_gb = 11
 licence = "Apache-2.0"
 url = "https://huggingface.co/Yuppie1204/NeoVerse"
 terms = "open"
@@ -411,6 +425,7 @@ title = "4DAnyone"
 use = "Makes a person as they were filmed, clothes and hair included, as a splat that moves and can be seen from all sides"
 step = "Place"
 size_gb = 12.7
+peak_gb = 28
 licence = "Apache-2.0; its four-step part CC BY-NC-SA 4.0"
 url = "https://huggingface.co/AntResearch/4DAnyone"
 terms = "noncommercial"

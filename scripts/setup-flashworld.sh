@@ -12,6 +12,7 @@
 # once, and written as safetensors; the original is deleted. Of the code only the model is used, never its programs.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+source "$ROOT/scripts/common.sh"
 PY=$ROOT/stages/place/.venv/bin/python
 CODE=$ROOT/stages/place/vendor/FlashWorld
 COMMIT=424db4487de308a39e5137afbe85e7568a96193f
@@ -21,34 +22,19 @@ WAN=https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B-Diffusers/resolve/b8fff7315c768
 
 "$ROOT/scripts/setup-sharp.sh"
 "$PY" -c 'import diffusers, einops' 2>/dev/null || "$ROOT/scripts/setup-place.sh"
-if [ ! -f "$CODE/models/transformer_wan.py" ]; then
-  mkdir -p "$(dirname "$CODE")"
-  [ -d "$CODE/.git" ] || git clone --filter=blob:none --no-checkout https://github.com/imlixinyang/FlashWorld "$CODE"
-  git -C "$CODE" checkout -q "$COMMIT"
-fi
+code https://github.com/imlixinyang/FlashWorld "$COMMIT" "$CODE"
 mkdir -p "$OUT"
 
-get() { # address, sha256, target
-  if [ -s "$3" ]; then return; fi
-  echo "$(basename "$3")"
-  curl -fL -C - --retry 5 -sS -o "$3.part" "$1"
-  if [ "$(sha256sum "$3.part" | cut -d' ' -f1)" != "$2" ]; then
-    rm -f "$3.part"
-    echo "$(basename "$3") is not the file Selenarie was tested with, or it arrived damaged. Run this again." >&2
-    exit 1
-  fi
-  mv "$3.part" "$3"
-}
-get "$WAN/vae/config.json" d996c340fe9a7df5d7371f76a7d8d6956f6c98256080074d8434fa5eeac11360 "$OUT/vae.json"
-get "$WAN/transformer/config.json" dc00d9866e72cf77db6b531aaa33be4dc7148fef9338442bd0ae9181f7075e9b "$OUT/transformer.json"
+get d996c340fe9a7df5d7371f76a7d8d6956f6c98256080074d8434fa5eeac11360 "$WAN/vae/config.json" "$OUT/vae.json"
+get dc00d9866e72cf77db6b531aaa33be4dc7148fef9338442bd0ae9181f7075e9b "$WAN/transformer/config.json" "$OUT/transformer.json"
 if [ ! -s "$OUT/pictures.safetensors" ]; then
-  get "$WAN/vae/diffusion_pytorch_model.safetensors" 62cd18f19438e35b32ac63020e2852f566e9b02f46b6cdbd87972a356e3c6f4b "$OUT/vae.safetensors"
-  (cd "$OUT" && "$PY" "$ROOT/stages/place/flashworld_files.py" vae.safetensors "$OUT")
+  get 62cd18f19438e35b32ac63020e2852f566e9b02f46b6cdbd87972a356e3c6f4b "$WAN/vae/diffusion_pytorch_model.safetensors" "$OUT/vae.safetensors"
+  (cd "$OUT" && capped "$PY" "$ROOT/stages/place/flashworld_files.py" vae.safetensors "$OUT")
   rm "$OUT/vae.safetensors"
 fi
 if [ ! -s "$OUT/transformer.safetensors" ] || [ ! -s "$OUT/splats.safetensors" ]; then
-  get "$FLASH/model.ckpt" 610a09a11917ae112ea71f2f42291d5c8f11f54ae501ec14a8740f22da2540bd "$OUT/model.ckpt"
-  "$ROOT/scripts/capped.sh" "$PY" "$ROOT/stages/place/flashworld_files.py" "$OUT/model.ckpt" "$OUT"
+  get 610a09a11917ae112ea71f2f42291d5c8f11f54ae501ec14a8740f22da2540bd "$FLASH/model.ckpt" "$OUT/model.ckpt"
+  capped "$PY" "$ROOT/stages/place/flashworld_files.py" "$OUT/model.ckpt" "$OUT"
   rm "$OUT/model.ckpt"
 fi
 echo "FlashWorld is ready."

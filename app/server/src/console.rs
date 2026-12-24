@@ -307,12 +307,16 @@ pub async fn banner(hub: &Hub, port: u16, url: &str) {
     out.push(row("Project", &term::dim(&hub.root.display().to_string())));
     out.push(row("Address", &format!("127.0.0.1:{port} {}", term::dim("· this machine only"))));
     if crate::jobs::has_systemd_run().await {
-        let ram = std::env::var("STUDIO_MEM_MAX").unwrap_or_else(|_| "20G".into());
+        let ram = std::env::var("STUDIO_MEM_MAX").unwrap_or_else(|_| {
+            // As scripts/capped.sh works it out.
+            let most = sysinfo::memory().map_or(20, |m| (m.total >> 30).saturating_sub(3).max(2));
+            format!("{}G", most.min(20))
+        });
         let swap = std::env::var("STUDIO_SWAP_MAX").unwrap_or_else(|_| "4G".into());
         out.push(row("Memory cap", &format!("{ram} RAM + {swap} swap per stage {}", term::dim("(STUDIO_MEM_MAX, STUDIO_SWAP_MAX)"))));
     } else {
-        out.push(row("Memory cap", &term::yellow("off: systemd-run not found")));
-        warnings.push("stages run without a memory cap (systemd-run not found); one that runs away can freeze the desktop".into());
+        out.push(row("Memory cap", &term::yellow("off: no systemd session of yours")));
+        warnings.push("stages run without a memory cap (there is no systemd session for you here); one that runs away can freeze the desktop".into());
     }
     let set = knobs();
     if set.is_empty() {

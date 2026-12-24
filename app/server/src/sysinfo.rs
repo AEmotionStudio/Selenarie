@@ -40,6 +40,8 @@ pub struct Gpu {
     pub driver: String,
     pub utilization: Option<u32>,
     pub temperature: Option<u32>,
+    /// The generation of the card as CUDA counts it: 7.5 is the RTX 20 series, 8.6 the 30, 8.9 the 40, 12.0 the 50.
+    pub generation: Option<f32>,
 }
 
 impl Gpu {
@@ -48,7 +50,7 @@ impl Gpu {
     }
 }
 
-pub const GPU_QUERY: &str = "name,memory.total,memory.used,driver_version,utilization.gpu,temperature.gpu";
+pub const GPU_QUERY: &str = "name,memory.total,memory.used,driver_version,utilization.gpu,temperature.gpu,compute_cap";
 
 /// Parse `nvidia-smi --query-gpu=GPU_QUERY --format=csv,noheader,nounits`.
 pub fn parse_nvidia_smi(text: &str) -> Vec<Gpu> {
@@ -65,6 +67,7 @@ pub fn parse_nvidia_smi(text: &str) -> Vec<Gpu> {
                 driver: f[3].to_string(),
                 utilization: f.get(4).and_then(|v| v.parse().ok()),
                 temperature: f.get(5).and_then(|v| v.parse().ok()),
+                generation: f.get(6).and_then(|v| v.parse().ok()),
             })
         })
         .collect()
@@ -82,6 +85,16 @@ pub fn gpus() -> Vec<Gpu> {
         .and_then(|o| String::from_utf8(o.stdout).ok())
         .map(|text| parse_nvidia_smi(&text))
         .unwrap_or_default()
+}
+
+/// The generation of the first card (see `Gpu`). Asked only until it is known: it does not change while this runs.
+pub fn generation() -> Option<f32> {
+    static KNOWN: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    if let Some(known) = KNOWN.get() {
+        return Some(*known);
+    }
+    let found = gpus().first()?.generation?;
+    Some(*KNOWN.get_or_init(|| found))
 }
 
 pub fn os_name() -> Option<String> {
@@ -124,13 +137,14 @@ mod tests {
 
     #[test]
     fn nvidia_smi() {
-        let gpus = parse_nvidia_smi("NVIDIA GeForce RTX 4070, 12282, 1071, 620.85.02, 3, 41\nbroken line\n");
+        let gpus = parse_nvidia_smi("NVIDIA GeForce RTX 4070, 12282, 1071, 620.85.02, 3, 41, 8.9\nbroken line\n");
         assert_eq!(gpus.len(), 1);
         let g = &gpus[0];
         assert_eq!(g.name, "NVIDIA GeForce RTX 4070");
         assert_eq!((g.total_mib, g.used_mib, g.free_mib()), (12282, 1071, 11211));
         assert_eq!((g.utilization, g.temperature), (Some(3), Some(41)));
+        assert_eq!(g.generation, Some(8.9));
         let no_temp = parse_nvidia_smi("X, 100, 10, 1.0, [N/A], [N/A]");
-        assert_eq!(no_temp[0].temperature, None);
+        assert_eq!((no_temp[0].temperature, no_temp[0].generation), (None, None));
     }
 }

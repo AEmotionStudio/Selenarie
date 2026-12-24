@@ -15,26 +15,24 @@
 # does not use are replaced by stages/people/stand-ins.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+source "$ROOT/scripts/common.sh"
 STAGE=$ROOT/stages/people
 PY=$STAGE/.venv/bin/python
 CODE=$STAGE/vendor/LHM-plusplus
 COMMIT=906b5d9fb967ab42efb92f6fa55bf22cac86b653
 MODELS=$ROOT/models/people
+VERSIONS=$ROOT/scripts/versions/people.txt
 CUDA=https://download.pytorch.org/whl/cu121
 
-if [ ! -d "$CODE/.git" ]; then
-  mkdir -p "$STAGE/vendor"
-  git clone --filter=blob:none https://github.com/aigc3d/LHM-plusplus "$CODE"
-  git -C "$CODE" checkout -q "$COMMIT"
-fi
+code https://github.com/aigc3d/LHM-plusplus "$COMMIT" "$CODE"
 [ -x "$PY" ] || uv venv --python 3.10 "$STAGE/.venv"
-uv pip install --python "$PY" torch==2.3.0 torchvision==0.18.0 xformers==0.0.26.post1 numpy==1.23.0 \
+uv pip install --python "$PY" --constraint "$VERSIONS" torch==2.3.0 torchvision==0.18.0 xformers==0.0.26.post1 numpy==1.23.0 \
   --index-url "$CUDA" --extra-index-url https://pypi.org/simple
 uv pip install --python "$PY" --no-deps spconv-cu121==2.3.8 \
   "https://github.com/nerfstudio-project/gsplat/releases/download/v1.4.0/gsplat-1.4.0%2Bpt23cu121-cp310-cp310-linux_x86_64.whl" \
   "https://data.pyg.org/whl/torch-2.3.0%2Bcu121/torch_scatter-2.1.2%2Bpt23cu121-cp310-cp310-linux_x86_64.whl" \
   "https://dl.fbaipublicfiles.com/pytorch3d/packaging/wheels/py310_cu121_pyt230/pytorch3d-0.7.6-cp310-cp310-linux_x86_64.whl"
-uv pip install --python "$PY" "setuptools<75" numpy==1.23.0 torch==2.3.0 einops roma accelerate smplx omegaconf==2.3.0 pillow==10.4.0 plyfile \
+uv pip install --python "$PY" --constraint "$VERSIONS" "setuptools<75" numpy==1.23.0 torch==2.3.0 einops roma accelerate smplx omegaconf==2.3.0 pillow==10.4.0 plyfile \
   PyYAML safetensors scipy scikit-image timm==1.0.15 transformers==4.41.2 huggingface_hub==0.23.2 kornia==0.7.2 "opencv-python-headless<4.11" \
   jaxtyping==0.2.38 typeguard==2.13.3 loguru trimesh==4.4.9 iopath fvcore cumm ccimport addict rich ninja tqdm diffusers==0.32.0
 
@@ -43,27 +41,15 @@ if [ "${1:-}" = programs ]; then
   exit 0
 fi
 
-get() { # address, sha256, target
-  if [ -s "$3" ]; then return; fi
-  mkdir -p "$(dirname "$3")"
-  echo "$(basename "$3")"
-  curl -fL -C - --retry 5 -sS -o "$3.part" "$1"
-  if [ "$(sha256sum "$3.part" | cut -d' ' -f1)" != "$2" ]; then
-    rm -f "$3.part"
-    echo "$(basename "$3") is not the file Selenarie was tested with, or it arrived damaged. Run this again." >&2
-    exit 1
-  fi
-  mv "$3.part" "$3"
-}
 WEIGHTS=https://www.modelscope.cn/models/Damo_XR_Lab/LHMPP-700M-PixelShuffle/resolve/5f1c4274068e11b93721219618d36594b6087cb6
 PRIOR=https://huggingface.co/3DAIGC/LHMPP-Prior/resolve/b683c8f68bede4f318b0bb539730b8e6711d30a0
-get "$WEIGHTS/config.json" c365a99f917e21e42ef7ee1b7b15b71e4a76e815efeded095e4b5657b2bc8cee "$MODELS/LHMPP-700M-PixelShuffle/config.json"
-get "$WEIGHTS/model.safetensors" aa0750e7632352c50421c0e041f1e543277ce73a3af7ff26e446399394cac21e "$MODELS/LHMPP-700M-PixelShuffle/model.safetensors"
-get "$PRIOR/dense_sample_points/1_160000.ply" b07679d85019cc493ed3b42b7711a4430e1d35754e5e93a64d13f2ec08550ec6 "$MODELS/pretrained_models/dense_sample_points/1_160000.ply"
+get c365a99f917e21e42ef7ee1b7b15b71e4a76e815efeded095e4b5657b2bc8cee "$WEIGHTS/config.json" "$MODELS/LHMPP-700M-PixelShuffle/config.json"
+get aa0750e7632352c50421c0e041f1e543277ce73a3af7ff26e446399394cac21e "$WEIGHTS/model.safetensors" "$MODELS/LHMPP-700M-PixelShuffle/model.safetensors"
+get b07679d85019cc493ed3b42b7711a4430e1d35754e5e93a64d13f2ec08550ec6 "$PRIOR/dense_sample_points/1_160000.ply" "$MODELS/pretrained_models/dense_sample_points/1_160000.ply"
 while read -r sum file; do
   if [ -s "$MODELS/pretrained_models/$file.safetensors" ]; then continue; fi
-  get "$PRIOR/$file" "$sum" "$MODELS/original/$file"
-  "$PY" "$STAGE/safefiles.py" "$MODELS/original" "$MODELS/pretrained_models" "$file"
+  get "$sum" "$PRIOR/$file" "$MODELS/original/$file"
+  capped "$PY" "$STAGE/safefiles.py" "$MODELS/original" "$MODELS/pretrained_models" "$file"
   rm "$MODELS/original/$file"
 done <<'EOF'
 69554b3184575bdda7ecf7f40caf2b0c5ecbd0617b676d2209d8bf0e7e3d8042 arcface_resnet18.pth
@@ -81,7 +67,7 @@ fd046a4740f5e6837e65622d0e050273bb71bbcb1ad6ab322474013a2a23de37 human_model_fil
 e7f4f6ac7aa97045b3989893386aa94dc5245ded7105bbbf44116bfdf801a050 human_model_files/flame/2019/generic_model.pkl
 EOF
 if [ -d "$MODELS/original" ]; then find "$MODELS/original" -type d -empty -delete; fi
-ln -sfn "$MODELS/pretrained_models" "$CODE/pretrained_models"
+link "$MODELS/pretrained_models" "$CODE/pretrained_models"
 
 (cd "$CODE" && PYTHONPATH="$CODE:$STAGE/stand-ins" "$PY" -c 'from core.models import model_dict; print("LHM++ is ready:", len(model_dict), "model classes")')
 "$ROOT/scripts/setup-done.sh" "$0" "$@"

@@ -11,6 +11,7 @@
 # written as safetensors; the original is deleted. When a ComfyUI in your home folder has them already, those are used.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+source "$ROOT/scripts/common.sh"
 PY=$ROOT/stages/place/.venv/bin/python
 CODE=$ROOT/stages/place/vendor/ml-sharp
 COMMIT=aed6527499ef91cba3b54c18d49a870f25947190
@@ -21,25 +22,17 @@ URL=https://huggingface.co/apple/Sharp/resolve/50753d96c1f7ad0bae4184ddfb6aa98bc
 SUM=94211a75198c47f61fca7d739ba08a215418d8d398d48fddf023baccc24f073d
 
 "$PY" -c 'import timm, torchvision, safetensors, plyfile' 2>/dev/null || "$ROOT/scripts/setup-place.sh"
-if [ ! -f "$CODE/src/sharp/models/predictor.py" ]; then
-  mkdir -p "$(dirname "$CODE")"
-  [ -d "$CODE/.git" ] || git clone --filter=blob:none --no-checkout https://github.com/apple/ml-sharp "$CODE"
-  git -C "$CODE" checkout -q "$COMMIT"
-fi
+code https://github.com/apple/ml-sharp "$COMMIT" "$CODE"
 mkdir -p "$(dirname "$OUT")"
 if [ ! -s "$OUT" ] && [ -f "$THEIRS" ] && [ "$(sha256sum "$THEIRS" | cut -d' ' -f1)" = "$THEIRS_SUM" ]; then
   echo "Using the weights in $THEIRS"
-  ln -sfn "$THEIRS" "$OUT"
+  link "$THEIRS" "$OUT"
 fi
 if [ ! -s "$OUT" ]; then
   echo "sharp_2572gikvuh.pt (2.8 GB)"
-  curl -fL -C - --retry 5 -sS -o "$OUT.pt" "$URL"
-  if [ "$(sha256sum "$OUT.pt" | cut -d' ' -f1)" != "$SUM" ]; then
-    rm -f "$OUT.pt"
-    echo "The weights are not the file Selenarie was tested with, or they arrived damaged. Run this again." >&2
-    exit 1
-  fi
-  "$PY" -I -c 'import sys, torch
+  if [ -e "$OUT.pt" ]; then mv "$OUT.pt" "$OUT.pt.part"; fi # not checked yet, or left by an older version
+  get "$SUM" "$URL" "$OUT.pt"
+  capped "$PY" -I -c 'import sys, torch
 from safetensors.torch import save_file
 state = torch.load(sys.argv[1], map_location="cpu", weights_only=True, mmap=True)
 save_file({k: v.contiguous().clone() for k, v in state.items()}, sys.argv[2])' "$OUT.pt" "$OUT.part"

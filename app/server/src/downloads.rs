@@ -289,11 +289,14 @@ mod tests {
     fn hub(name: &str) -> Arc<Hub> {
         let root = std::env::temp_dir().join(format!("selenarie-downloads-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        for dir in ["stages/one", "stages/.setup", "stages/comfy/.venv/bin", "stages/comfy/ComfyUI", "scripts", "here"] {
+        for dir in ["stages/one", "stages/.setup", "stages/comfy/.venv/bin", "stages/comfy/ComfyUI", "stages/tools/node_modules/.bin", "scripts", "here"] {
             std::fs::create_dir_all(root.join(dir)).unwrap();
         }
         std::fs::write(root.join("stages/comfy/ComfyUI/main.py"), "").unwrap();
         std::fs::write(root.join("scripts/setup-comfy.sh"), "x").unwrap();
+        std::fs::write(root.join("stages/tools/node_modules/.bin/splat-transform"), "").unwrap();
+        std::fs::write(root.join("scripts/setup-tools.sh"), "x").unwrap();
+        std::fs::write(root.join("stages/.setup/setup-tools"), "x").unwrap();
         std::fs::write(root.join("scripts/setup-extra.sh"), "x").unwrap();
         std::fs::write(root.join("stages/.setup/setup-extra"), "x").unwrap();
         std::fs::write(root.join("stages/.setup/setup-comfy"), "x").unwrap();

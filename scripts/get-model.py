@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MODELS = ROOT / "models" / "comfy"
 MODEL_PATHS = ROOT / "stages" / "comfy" / "extra_model_paths.yaml"
 sys.path.insert(0, str(ROOT / "scripts"))
-from fetch import get  # noqa: E402
+from fetch import get, link  # noqa: E402
 
 
 def in_comfy_folders(folder_and_name: str) -> bool:
@@ -40,10 +40,7 @@ def fetch(item: dict) -> None:
         return
     print(f"{item['repo']}: {name}", flush=True)
     got = get(item["repo"], item["file"], item["revision"], item["sha256"])
-    target = MODELS / item["to"] / name
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.unlink(missing_ok=True)  # only a dead link can be here: a file would have been found above
-    target.symlink_to(got)
+    link(got, MODELS / item["to"] / name)  # only a dead link can be there: a file would have been found above
 
 
 def main() -> None:

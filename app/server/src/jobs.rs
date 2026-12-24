@@ -1850,14 +1850,11 @@ async fn read_line<R: AsyncBufRead + Unpin>(reader: &mut R, buf: &mut Vec<u8>) -
 }
 
 pub async fn has_systemd_run() -> bool {
-    Command::new("systemd-run")
-        .arg("--version")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .await
-        .is_ok_and(|s| s.success())
+    let works = |program, args: &'static [&'static str]| async move {
+        Command::new(program).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().await.is_ok_and(|s| s.success())
+    };
+    // Without a session of the user's own, as in some containers, scripts/capped.sh runs a stage without a scope.
+    works("systemd-run", &["--version"]).await && works("systemctl", &["--user", "show-environment"]).await
 }
 
 /// How often to look again whether there is room on the disk.
