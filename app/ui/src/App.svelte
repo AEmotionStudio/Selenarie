@@ -242,15 +242,21 @@
     return answer.ok ? answer.json() : null;
   }
   // The splat on screen with its description, loaded together so that they always belong to each other.
-  let onScreen = $state.raw<{ url: string; about: About | null; motion: string | null; sound: string | null } | null>(null);
+  let onScreen = $state.raw<{ url: string; about: About | null; motion: string | null; sound: string | null; points: string | null } | null>(null);
+  // A place comes as coloured points too.
+  const pointsOf = (job: Job) => {
+    if (shown?.key !== "finish.splat") return "";
+    const file = shown.old ? job.previous?.stages.finish?.outputs.points : finishedFile(job, "finish", "points");
+    return file ? fileUrl(job.id, shown.old ? `previous/${file}` : file) + version : "";
+  };
   // A text, so that news about a job that changes nothing here does not load it again.
-  const wanted = $derived(selected && shown?.kind === "splat" ? JSON.stringify([selected.id, shown.file, shownUrl + version, shown.motion ? fileUrl(selected.id, shown.motion) + version : "", shown.sound ? fileUrl(selected.id, shown.sound) + version : ""]) : "");
+  const wanted = $derived(selected && shown?.kind === "splat" ? JSON.stringify([selected.id, shown.file, shownUrl + version, shown.motion ? fileUrl(selected.id, shown.motion) + version : "", shown.sound ? fileUrl(selected.id, shown.sound) + version : "", pointsOf(selected)]) : "");
   $effect(() => {
     if (!wanted) return void (onScreen = null);
-    const [job, file, full, motion, sound]: string[] = JSON.parse(wanted);
+    const [job, file, full, motion, sound, points]: string[] = JSON.parse(wanted);
     let stopped = false;
     readAbout(job, file).catch(() => null).then((about) => {
-      if (!stopped) onScreen = { url: full, about, motion: motion || null, sound: sound || null };
+      if (!stopped) onScreen = { url: full, about, motion: motion || null, sound: sound || null, points: points || null };
     });
     return () => (stopped = true);
   });
@@ -843,6 +849,7 @@
             about={onScreen.about}
             motion={onScreen.motion}
             sound={onScreen.sound}
+            points={onScreen.points}
             compare={beside}
             edits={readList<Edit>(selected?.params.finish?.edits)}
             keys={readList<CameraKey>(selected?.params.render?.keys)}

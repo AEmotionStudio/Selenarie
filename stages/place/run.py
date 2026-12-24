@@ -17,7 +17,7 @@ import numpy as np
 STAGE_DIR = Path(__file__).resolve().parent
 sys.path[:0] = [str(STAGE_DIR), str(STAGE_DIR.parent)]
 import headlib  # noqa: E402
-from splatlib import Splat, write_ply  # noqa: E402
+from splatlib import Splat, write_ply, write_points  # noqa: E402
 from stagelib import Stage  # noqa: E402
 
 STEPS = {"draft": 3000, "standard": 10000, "fine": 25000}
@@ -55,6 +55,21 @@ def finish(stage: Stage, splat: Splat, way: list[dict], first, metrics: dict, mo
     stage.finish({key: stage.relative(stage.out_dir / name) for key, name in outputs.items()}, {"splats": len(splat), "camera": None, **metrics})
 
 
+def cloud_of(stage: Stage, made: dict, views: np.ndarray, lenses: np.ndarray, pictures: list, sizes: list[tuple[int, int]], matrix: np.ndarray) -> dict[str, str]:
+    """The surfaces as coloured points. Returns the output, or none when there are hardly any."""
+    import cloud
+    import torch
+
+    torch.cuda.empty_cache()
+    stage.progress("points", 0.94, "Working out the points")
+    points, colours = cloud.make(made, views, lenses, pictures, sizes)
+    stage.log(f"{len(points)} points")
+    if len(points) < 1000:
+        return {}
+    write_points(stage.out_dir / "points.ply", points @ matrix[:3, :3].T + matrix[:3, 3], colours)
+    return {"points": "points.ply"}
+
+
 def from_one(stage: Stage) -> None:
     import one
 
@@ -65,7 +80,8 @@ def from_one(stage: Stage) -> None:
     stage.progress("place", 0.8, "Setting it upright")
     matrix = one.upright(made["means"], made["opacities"])
     if stage.params["one_photo"] == "as it is":
-        finish(stage, as_splat(made, matrix), one.path(made["means"], lens, picture.size, matrix), picture, {"model": "sharp", "photos": 1, **facts, "warning": None})
+        more = cloud_of(stage, made, np.eye(4)[None], np.array([[[lens, 0, picture.width / 2], [0, lens, picture.height / 2], [0, 0, 1]]]), [picture], [picture.size], matrix)
+        finish(stage, as_splat(made, matrix), one.path(made["means"], lens, picture.size, matrix), picture, {"model": "sharp", "photos": 1, **facts, "warning": None}, more)
         return
     import around
     import torch
@@ -83,6 +99,7 @@ def from_one(stage: Stage) -> None:
     whole = np.eye(4)
     whole[:3, :3], whole[1, 3] = size * camera, matrix[1, 3]
     way = around.path(track, size, float(matrix[1, 3]), facts.pop("fov"))
+    # No points: what was made up looks right from the way, but its distances do not fit together.
     finish(stage, as_splat(new, whole), way, around.cut(picture, lens)[0], {"model": "flashworld", "photos": 1, **facts, "warning": None})
 
 
@@ -105,7 +122,8 @@ def from_few(stage: Stage, pictures: Path, given: int, warnings: list[str]) -> N
     points = made["means"][made["opacities"] > np.log(few.SOLID / (1 - few.SOLID))].astype(np.float64)
     matrix = cameras.upright(views, points)
     way = cameras.path(views, lenses, [p.height for p in seen], points, matrix)
-    finish(stage, as_splat(made, matrix), way, seen[0], {"model": "zipsplat", "photos": given, "placed": len(files), **facts, "warning": " ".join(warnings) or None})
+    more = cloud_of(stage, made, views, lenses, seen, [p.size for p in seen], matrix)
+    finish(stage, as_splat(made, matrix), way, seen[0], {"model": "zipsplat", "photos": given, "placed": len(files), **facts, "warning": " ".join(warnings) or None}, more)
 
 
 def from_clip(stage: Stage) -> None:
@@ -182,7 +200,8 @@ def picture_of(stage: Stage, fps: int):
 def main() -> None:
     stage = Stage(STAGE_DIR)
     p = stage.params
-    (stage.out_dir / "moments.npz").unlink(missing_ok=True)
+    for name in ("moments.npz", "points.ply"):
+        (stage.out_dir / name).unlink(missing_ok=True)
     if not (p["moving"] and p["filmed"] == "person"):
         stage.forget("views.zip")
         (stage.out_dir / "views.zip").unlink(missing_ok=True)
@@ -244,7 +263,8 @@ def main() -> None:
     splat = as_splat(made, matrix)
     way = cameras.path(found.views, found.lenses, [s.shape[0] for s in seen], found.points, matrix)
     shutil.rmtree(work)
-    finish(stage, splat, way, Image.fromarray(seen[0]), {"model": None, "photos": given, "placed": len(found.files), **facts, "warning": " ".join(warnings) or None})
+    more = cloud_of(stage, made, found.views, found.lenses, seen, [s.shape[1::-1] for s in seen], matrix)
+    finish(stage, splat, way, Image.fromarray(seen[0]), {"model": None, "photos": given, "placed": len(found.files), **facts, "warning": " ".join(warnings) or None}, more)
 
 
 if __name__ == "__main__":

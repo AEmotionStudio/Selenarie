@@ -145,6 +145,8 @@ Choose **Place** on the page and give 50 to 150 photos of a room, a garden or a 
 
 **From only a few photos.** With two to seven photos, or when you choose **At once** with up to 48, ZipSplat looks at all of them together and makes the place in under a minute; the film and the files take about two more. It works out the cameras by itself and copes with bare walls, where COLMAP often finds no hold: from 32 photos of a living room COLMAP could use 19, ZipSplat all. It is a little softer, and what no photo shows stays blurred. Outdoors, with 30 photos or more that overlap well, **Fitted** is sharper. It is meant for one room or garden: a long walk comes out as a blur. It needs 5 to 9 GB on the graphics card, the more photos the more. **ZipSplat is for non-commercial use, and so are the places made with it.**
 
+**As points.** Every place made from what is in your pictures also comes as a cloud of up to 1.5 million coloured points that lie on its surfaces. Press **Points** in the viewer to see them in place of the splat, and **Size** to make them larger. **Point cloud (PLY)** under the viewer downloads them, in metres and with z up, for Blender, CloudCompare, MeshLab and other 3D programs. Only what several pictures agree on becomes a point, so glass, mirrors and the sky are mostly left out. From a single photo there are no others to ask, so its far parts are less sure. What you remove from the splat goes from the points too. Scenes that move and places whose surroundings were made up have no points: their distances are not good enough. A place made before this has none either; run it again to get them.
+
 **A scene that moves.** Give a video and choose **The moment, moving**: up to ten seconds of people walking, a dance or a pot on the boil become a scene that you can look at from a little to the side while it happens (NeoVerse). What stands still is gathered from the whole clip once; what moves gets splats of its own for every frame.
 
 - Stay near where it was filmed: one camera sees one side of things. What it never saw is filled in from beside it for a hand's breadth, and is empty beyond that.
@@ -181,6 +183,7 @@ For people and characters a large photo helps: the face is taken from it at full
 
 - **Blender 5.3 or newer:** the SPZ or the GLB; no add-on is needed and it stands upright. For the PLY, set *Forward* to -Z and *Up* to -Y when you import it.
 - **Unity 6:** the SPZ, with the free [UnityGaussianSplatting](https://github.com/aras-p/UnityGaussianSplatting) 2.0 or newer. Set the scale of the object to 1, 1, -1, or it is mirrored; its front then faces -Z. The PLY needs a turn of 180 degrees around Z as well.
+- **Points in Blender:** import *Point cloud (PLY)* as it is. To see the colours, turn the mesh into points with a *Mesh to Points* node and give them a material that reads the colour attribute *Col*.
 - **SuperSplat:** the PLY. **Unreal:** the SPZ, with a splat plug-in. **Web:** the SOG, or send the web page as it is.
 - **A movement in Blender:** export *Splat for every frame* as *spz*. The `about.txt` in the zip tells how to play it.
 - The PLY has y pointing down, as most splat files do. Half a turn around z puts it upright, with the front facing you. In the SPZ y points up, as its rules say. An SPZ from a program that ignores them opens upside down here: set *Tilt* to 180.

@@ -179,6 +179,28 @@ def write_ply(path: Path, splat: Splat) -> None:
         splat.rows.astype("<f4", copy=False).tofile(fh)
 
 
+POINT = np.dtype([("x", "<f4"), ("y", "<f4"), ("z", "<f4"), ("red", "u1"), ("green", "u1"), ("blue", "u1")])
+
+
+def write_points(path: Path, points: np.ndarray, colours: np.ndarray) -> None:
+    """A plain point cloud, which every 3D program reads. The points come in world axes; the file has z pointing up, as those programs do."""
+    rows = np.empty(len(points), dtype=POINT)
+    rows["x"], rows["y"], rows["z"] = points[:, 0], -points[:, 2], points[:, 1]
+    rows["red"], rows["green"], rows["blue"] = colours.T
+    header = ["ply", "format binary_little_endian 1.0", "comment metres, z up", f"element vertex {len(rows)}",
+              *(f"property {'float' if kind == '<f4' else 'uchar'} {name}" for name, kind in POINT.descr), "end_header"]
+    with open(path, "wb") as fh:
+        fh.write(("\n".join(header) + "\n").encode())
+        rows.tofile(fh)
+
+
+def read_points(path: Path) -> tuple[np.ndarray, np.ndarray]:
+    """What ``write_points`` wrote: points in world axes, and colours."""
+    data = path.read_bytes()
+    rows = np.frombuffer(data, dtype=POINT, offset=data.index(b"end_header\n") + 11)
+    return np.stack([rows["x"], rows["z"], -rows["y"]], axis=1), np.stack([rows["red"], rows["green"], rows["blue"]], axis=1)
+
+
 def bounds(points: np.ndarray, opacity: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Lowest and highest corner of the shape, leaving out the faint splats and the last stray ones."""
     solid = points[opacity >= SOLID]

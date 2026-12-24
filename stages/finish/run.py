@@ -16,7 +16,7 @@ import numpy as np
 
 STAGE_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(STAGE_DIR.parent))
-from splatlib import SOLID, SPZ_TURN, bounds, camera_at, convert, read_ply, seen_from, triple, write_ply  # noqa: E402
+from splatlib import SOLID, SPZ_TURN, bounds, camera_at, convert, read_ply, read_points, seen_from, triple, write_ply, write_points  # noqa: E402
 from stagelib import Stage  # noqa: E402
 
 CELLS = 96  # the finest grid on which parts are told apart, along the longest side
@@ -109,13 +109,14 @@ def main() -> None:
     stage = Stage(STAGE_DIR)
     p = stage.params
     camera = model = None
-    way = []
+    way, cloud = [], None
     if p["splat"]:
         source = stage.job_path(p["splat"])
     else:
         place = stage.optional_result("place")
         result = place or stage.previous_result("splat")
         way = json.loads(stage.job_path(place["outputs"]["path"]).read_text()) if place and "path" in place["outputs"] else []
+        cloud = place["outputs"].get("points") if place else None
         source, camera, model = stage.job_path(result["outputs"]["splat"]), result["metrics"]["camera"], result["metrics"]["model"]
     if not source.is_file():
         raise SystemExit(f"finish: splat not found: {source}")
@@ -181,11 +182,19 @@ def main() -> None:
         "matrix": [float(v) for v in matrix.T.ravel()],
     }
     (stage.out_dir / "splat.json").write_text(json.dumps(about, indent=2))
+    outputs = {"splat": out, "about": stage.out_dir / "splat.json"}
+    (stage.out_dir / "points.ply").unlink(missing_ok=True)
+    if cloud:
+        points, colours = read_points(stage.job_path(cloud))
+        keep = after_edits(points.astype(np.float64), edits)
+        if keep.any():
+            outputs["points"] = stage.out_dir / "points.ply"
+            write_points(outputs["points"], points[keep] @ matrix[:3, :3].T + matrix[:3, 3], colours[keep])
     warning = None
     if clean != "off" and loose > 0.05 * before:
         warning = f"The clean-up removed {100 * loose / before:.0f} % of the splats. If a part is missing, switch the clean-up off."
     stage.log(f"{before} splats, {by_hand} removed by hand, {loose} loose, {len(splat)} left")
-    stage.finish({"splat": stage.relative(out), "about": stage.relative(stage.out_dir / "splat.json")},
+    stage.finish({key: stage.relative(path) for key, path in outputs.items()},
                  {"splats": len(splat), "removed_by_hand": by_hand, "removed_loose": loose, "size": about["size"], "warning": warning})
 
 

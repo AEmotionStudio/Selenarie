@@ -28,6 +28,13 @@ kind = "file"
 description = "Camera positions along the way your pictures were taken"
 
 [[outputs]]
+key = "points"
+file = "points.ply"
+label = "Points"
+kind = "data"
+description = "The surfaces of the place as coloured points"
+
+[[outputs]]
 key = "moments"
 file = "moments.npz"
 label = "Moments"

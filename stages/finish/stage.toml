@@ -29,6 +29,13 @@ label = "About this splat"
 kind = "data"
 description = "Its size, its axes, how it was placed, and the model that made it"
 
+[[outputs]]
+key = "points"
+file = "points.ply"
+label = "Point cloud (PLY)"
+kind = "file"
+description = "The surfaces of a place as coloured points, z up. Opens in Blender, CloudCompare, MeshLab and other 3D programs"
+
 [[settings]]
 key = "clean"
 type = "string"

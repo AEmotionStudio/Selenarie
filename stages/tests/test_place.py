@@ -10,6 +10,7 @@ import splatlib
 sys.path.insert(0, str(STAGES / "place"))
 import around  # noqa: E402
 import cameras  # noqa: E402
+import cloud  # noqa: E402
 import few  # noqa: E402
 import one  # noqa: E402
 import photos  # noqa: E402
@@ -261,6 +262,7 @@ def test_a_place_made_at_once(tmp_path, monkeypatch):
         return made, views[[0, 5, 10]], np.broadcast_to([[80.0, 0, 40], [0, 80, 30], [0, 0, 1]], (3, 3, 3)), {"gpu_mib": 5}
 
     monkeypatch.setattr(few, "make", make)
+    monkeypatch.setattr(cloud, "make", lambda made, views, lenses, pictures, sizes: (asked.update(cloud=(len(views), sizes)), (np.asarray(points, np.float32), np.full((n, 3), 7, np.uint8)))[1])
     (tmp_path / "place/params.json").write_text(json.dumps({"photos": "input/photos", "method": "at once"}))
     monkeypatch.setattr("sys.argv", ["run.py", "--job", str(tmp_path)])
     place.main()
@@ -268,5 +270,9 @@ def test_a_place_made_at_once(tmp_path, monkeypatch):
     assert asked["sizes"] == [(80, 60)] * 3
     assert result["metrics"]["model"] == "zipsplat" and result["metrics"]["placed"] == 3 and result["metrics"]["warning"] is None
     splat = splatlib.read_ply(tmp_path / "place/raw.ply")
+    assert asked["cloud"] == (3, [(80, 60)] * 3)
+    if n >= 1000:  # fewer are no cloud
+        dots, _ = splatlib.read_points(tmp_path / result["outputs"]["points"])
+        assert np.allclose(dots, splat.points(), atol=1e-4)
     assert "f_rest_8" in splat.names and abs(np.percentile(splat.points()[:, 1], 2)) < 0.1
     assert not (tmp_path / "place/_work").exists()
