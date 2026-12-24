@@ -15,7 +15,8 @@ STAGE_DIR = Path(__file__).resolve().parent
 
 sys.path.insert(0, str(STAGE_DIR.parent))
 import drawlib  # noqa: E402
-from comfylib import Comfy, find_model, need_model, newest  # noqa: E402
+from comfylib import Comfy, newest  # noqa: E402
+from modelfiles import find_model, need_model  # noqa: E402
 from stagelib import Stage  # noqa: E402
 
 TURBO_UNET = "qwen_image_2.1_turbo_int8_convrot.safetensors"

@@ -116,5 +116,5 @@ setup = "scripts/setup-tools.sh"
 
 [[requires]]
 name = "Python environment"
-files = ["stages/comfy/.venv/bin/python"]
-setup = "scripts/setup-comfy.sh"
+files = ["stages/core/.venv/bin/python"]
+setup = "scripts/setup-core.sh"

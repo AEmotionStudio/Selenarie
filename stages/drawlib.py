@@ -9,7 +9,7 @@ Both graphs follow ComfyUI's own templates and save one PNG named after ``prefix
 
 from __future__ import annotations
 
-from comfylib import find_model, need_model
+from modelfiles import find_model, need_model
 
 KLEIN = {"unet": ("diffusion_models", "flux-2-klein-4b-fp8.safetensors"),
          "clip": ("text_encoders", "qwen_3_4b_fp4_flux2.safetensors"),

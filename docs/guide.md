@@ -181,11 +181,12 @@ For people and characters a large photo helps: the face is taken from it at full
 
 ## Disk space
 
-The small start takes about 11 GB: 7 GB of programs and 4 GB of models. Everything else comes on top of that; the page shows what your choice takes before it downloads anything.
+The small start takes about 10 GB: 6 GB of programs and 4 GB of models. Everything else comes on top of that; the page shows what your choice takes before it downloads anything.
 
 | For | More disk space | While it is set up |
 |---|---|---|
-| Drawing from a description | 8 to 17 GB | |
+| Drawing from a description | 8 to 17 GB for each model | |
+| ComfyUI, which comes with the first model that draws (also the other sides of people) or makes movements in words | 7 GB | |
 | Everyday things with SAM 3D Objects | 11 GB | 19 GB |
 | Several photos of one object | 15 GB | |
 | People | 14 GB, and 8 GB more to draw the other sides from one photo (FLUX.2 klein 4B) | |

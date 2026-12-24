@@ -8,6 +8,9 @@ Selenarie itself is under the GNU General Public License, version 3 ([LICENSE](L
 |---|---|---|
 | [gsplat](https://github.com/nerfstudio-project/gsplat) 1.6.0, by the Nerfstudio Team and contributors, with parts by NVIDIA. Compiled from commit `512d366b67073d77ca099ede742683c165dfc23b` without changes to its code, and without the parts Selenarie does not use; `scripts/build-wheels.sh` does it again. It contains [GLM](https://github.com/g-truc/glm) (MIT) by G-Truc Creation. | `vendor/wheels` | Apache-2.0, see [gsplat-LICENSE](vendor/wheels/gsplat-LICENSE) |
 | YuNet, a face finder by Shiqi Yu, from [OpenCV Zoo](https://github.com/opencv/opencv_zoo) | `stages/assets` | MIT, see [face_detection_yunet.LICENSE](stages/assets/face_detection_yunet.LICENSE) |
+| The networks of [TripoSplat](https://github.com/VAST-AI-Research/TripoSplat), by VAST, which Idol shares. With changes, named at the top of the file. | `stages/native/triposplat.py` | MIT, see [triposplat.LICENSE](stages/native/triposplat.LICENSE) |
+| [BiRefNet](https://github.com/ZhengPeng7/BiRefNet), by Peng Zheng and others, as written for [ComfyUI](https://github.com/comfyanonymous/ComfyUI). With changes, named at the top of the file. | `stages/native/birefnet.py` | GPL-3.0 (ComfyUI) and MIT, see [birefnet.LICENSE](stages/native/birefnet.LICENSE) |
+| How ComfyUI gets from noise to a splat: its steps, its random draws and its limits | `stages/idollib.py`, `stages/native/triposplat.py` | GPL-3.0 |
 
 ## Built into the page
 

@@ -3,7 +3,7 @@
 Doing this first lets the user see the cut-out before a splat is made of it, and lets a
 photo that already has a transparent background be used as it is.
 
-Runs in ComfyUI's environment (`.venv` is a link to it). The models are in stages/cutlib.py.
+Runs in the shared environment (`.venv` is a link to stages/core/.venv). The models are in stages/cutlib.py.
 """
 
 from __future__ import annotations

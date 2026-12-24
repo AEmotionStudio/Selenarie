@@ -206,3 +206,9 @@ when = "moving=true + filmed=scene"
 [[requires]]
 model = "fourdanyone"
 when = "moving=true + filmed=person"
+
+[[requires]]
+name = "Python environment"
+files = ["stages/core/.venv/bin/python"]
+setup = "scripts/setup-core.sh"
+when = "moving=true + filmed=person"

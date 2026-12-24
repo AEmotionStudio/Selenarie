@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Set up BEN3 for the cut-out stage: cuts the object out of its background.
-# Safe to re-run; finished steps are skipped. It runs in ComfyUI's
-# Python environment, so run scripts/setup-comfy.sh first.
+# Safe to re-run; finished steps are skipped. It runs in the shared
+# Python environment, so run scripts/setup-core.sh first.
 #
 # What it fetches, and under which terms:
 #   BEN3's code                https://github.com/PramaLLC/BEN3 (MIT, says its README)
@@ -27,10 +27,7 @@ MODEL_SHA256=07f3d2081eed076edc66ee9fd70531f507f6b9ee6d56e9ebc0627889b6d5dc9e
 
 say() { printf '\n== %s\n' "$*"; }
 
-[ -x "$PY" ] || { echo "ComfyUI's Python environment is missing; run scripts/setup-comfy.sh first" >&2; exit 1; }
-
-say "Python packages"
-"$PY" -c 'import cv2' 2>/dev/null || uv pip install --python "$PY" --constraint "$ROOT/scripts/versions/comfy.txt" opencv-python-headless
+[ -x "$PY" ] || { echo "The shared Python environment is missing; run scripts/setup-core.sh first" >&2; exit 1; }
 
 say "BEN3's code"
 code "$CODE_REPO" "$CODE_COMMIT" "$CODE"

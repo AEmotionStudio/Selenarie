@@ -1,25 +1,25 @@
-"""Splat stage: a cut-out object -> a Gaussian splat (Idol or TripoSplat on the project's ComfyUI, LHM++ for people,
+"""Splat stage: a cut-out object -> a Gaussian splat (Idol or TripoSplat with idollib, LHM++ for people,
 UIKA for heads that can talk, ReconViaGen for objects in several photos, or SAM 3D Objects for real things).
 
-The first two share one design and ComfyUI's own TripoSplat nodes. The picture is framed
-here and not by ComfyUI's node, which always frames closely: Idol wants more room.
+The first two share one design. Their authors frame the picture closely; here Idol gets more room.
 """
 
 from __future__ import annotations
 
 import json
-import shutil
 import sys
+import time
 from pathlib import Path
 
 STAGE_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(STAGE_DIR.parent))
 import facelib  # noqa: E402
 import headlib  # noqa: E402
+import idollib  # noqa: E402
 import peoplelib  # noqa: E402
 import reconlib  # noqa: E402
 import samlib  # noqa: E402
-from comfylib import Comfy, need_model, newest  # noqa: E402
+from modelfiles import need_path  # noqa: E402
 from splatlib import Splat, decode_camera, read_ply, write_ply  # noqa: E402
 from stagelib import Stage  # noqa: E402
 
@@ -34,10 +34,10 @@ MODELS = {"idol": ("Idol", "idol_fp16.safetensors", "idol_decoder_fp16.safetenso
 HEAD_SPLATS = 262144  # more make the head denser, not sharper
 NOT_CUT_OUT = "splat: the picture has no transparent background; switch the cut-out on"
 ONE_PHOTO = "Only your first photo was used: this model takes one. For several photos choose reconviagen, or lhmpp for a person."
-LABELS = {"unet": "Loading the splat model", "vision": "Loading the picture reader", "look": "Reading the picture", "sample": "Shaping the splat",
-          "decode": "Making the splats", "save": "Saving the splat"}
-HEAD_LABELS = {**LABELS, "look": "Reading the head", "sample": "Shaping the head", "decode": "Making the head's splats", "save": "Saving the head"}
-WEIGHTS = {"UNETLoader": 4.0, "CLIPVisionLoader": 3.0, "TripoSplatConditioning": 6.0, "VAEDecodeTripoSplat": 8.0}
+NEEDS = 5000  # MiB on the graphics card; at most 3900 were taken, also for a million splats
+LABELS = {"look": "Reading the picture", "sample": "Shaping the splat", "decode": "Making the splats"}
+HEAD_LABELS = {"look": "Reading the head", "sample": "Shaping the head", "decode": "Making the head's splats"}
+SHARES = {"look": (0.0, 0.08), "sample": (0.08, 0.92), "decode": (0.92, 1.0)}  # of the time it takes
 
 
 def framed(cutout, margin: float):
@@ -71,38 +71,27 @@ def find_cutout(stage: Stage) -> Path:
     return path
 
 
-def build_workflow(p: dict, names: dict[str, str], picture: str = "seen") -> dict:
-    def node(kind: str, **inputs) -> dict:
-        return {"class_type": kind, "inputs": inputs}
+def make(stage: Stage, p: dict, files: dict[str, Path], picture: str, out: Path, labels: dict[str, str], part: tuple[float, float]) -> dict[str, float]:
+    """One picture -> one splat at ``out``. Returns where the model says the picture was taken from.
 
-    return {
-        "unet": node("UNETLoader", unet_name=names["unet"], weight_dtype="default"),
-        "vision": node("CLIPVisionLoader", clip_name=names["vision"]),
-        "picture_vae": node("VAELoader", vae_name=names["vae"]),
-        "splat_vae": node("VAELoader", vae_name=names["decoder"]),
-        "image": node("LoadImage", image=f"{picture}.png"),
-        "look": node("TripoSplatConditioning", clip_vision=["vision", 0], vae=["picture_vae", 0], image=["image", 0]),
-        # The authors count guidance from 0, ComfyUI from 1.
-        "sample": node("KSampler", model=["unet", 0], positive=["look", 0], negative=["look", 1], latent_image=["look", 2], seed=int(p["seed"]),
-                       steps=int(p["steps"]), cfg=float(p["guidance"]) + 1.0, sampler_name="euler", scheduler="simple", denoise=1.0),
-        "camera": node("SaveSplatCamera", samples=["sample", 0], filename=f"{picture}.json"),
-        "decode": node("VAEDecodeTripoSplat", samples=["sample", 0], vae=["splat_vae", 0], num_gaussians=int(p["gaussians"]), seed=int(p["seed"])),
-        "file": node("SplatToFile3D", splat=["decode", 0], format="ply"),
-        "save": node("SaveGLB", mesh=["file", 0], filename_prefix=picture),
-    }
+    ``part`` is the stretch of the stage's progress this stands for."""
+    from PIL import Image
 
+    end = time.monotonic() + 60 * int(p["timeout_minutes"])
 
-def make(stage: Stage, comfy: Comfy, p: dict, names: dict[str, str], picture: str, out: Path, labels: dict[str, str], part: tuple[float, float]) -> dict[str, float]:
-    """One picture -> one splat at ``out``. Returns where the model says the picture was taken from."""
-    shutil.copyfile(stage.out_dir / f"{picture}.png", comfy.dirs["input"] / f"{picture}.png")
-    workflow = build_workflow(p, names, picture)
-    (stage.out_dir / ("workflow.json" if picture == "seen" else f"workflow-{picture}.json")).write_text(json.dumps(workflow, indent=2))
-    comfy.run(workflow, labels, WEIGHTS, int(p["timeout_minutes"]), expected_seconds=60.0, part=part)
-    made, camera = newest(comfy.dirs["output"], picture, ".ply"), comfy.dirs["output"] / f"{picture}.json"
-    if made is None or not camera.is_file():
-        raise SystemExit("splat: ComfyUI finished but wrote no splat")
-    made.replace(out)
-    return decode_camera(json.loads(camera.read_text())["camera"])
+    def report(step: str, word: str, share: float) -> None:
+        if time.monotonic() > end:
+            raise SystemExit(f"splat: gave up after {p['timeout_minutes']} minutes")
+        first, last = SHARES[step]
+        done = part[0] + (part[1] - part[0]) * (first + (last - first) * share)
+        stage.progress("work", round(done, 3), labels[step] + (f": {word}" if word else ""))
+
+    with Image.open(stage.out_dir / f"{picture}.png") as shown:
+        # The authors of Idol count guidance from 0, idollib from 1.
+        splat, camera = idollib.make(shown, files, seed=int(p["seed"]), steps=int(p["steps"]), strength=float(p["guidance"]) + 1.0,
+                                     splats=int(p["gaussians"]), report=report)
+    write_ply(out, splat)
+    return decode_camera(camera)
 
 
 def look_for_head(stage: Stage, cutout) -> tuple[tuple, tuple] | None:
@@ -110,7 +99,7 @@ def look_for_head(stage: Stage, cutout) -> tuple[tuple, tuple] | None:
     try:
         face = headlib.find_face(cutout)
     except ImportError:
-        stage.log("The face finder is not installed; run scripts/setup-comfy.sh again")
+        stage.log("The face finder is not installed; run scripts/setup-core.sh again")
         return None
     subject = headlib.subject_box(cutout)
     box = headlib.head_box(face, subject) if face else None
@@ -233,30 +222,19 @@ def main() -> None:
     framing = p["framing"]
     seen = framed(cutout, MARGINS[framing])
     seen.save(stage.out_dir / "seen.png")
-    names = {
-        "unet": need_model("splat", "diffusion_models", unet, title),
-        "decoder": need_model("splat", "vae", decoder, title),
-        "vae": need_model("splat", "vae", "flux2-vae.safetensors", title),
-        "vision": need_model("splat", "clip_vision", "dino_v3_vit_h.safetensors", title),
-    }
+    wanted = {"unet": ("diffusion_models", unet), "decoder": ("vae", decoder), "vae": ("vae", "flux2-vae.safetensors"),
+              "vision": ("clip_vision", "dino_v3_vit_h.safetensors")}
+    files = {key: need_path("splat", folder, name, title) for key, (folder, name) in wanted.items()}
     found = look_for_head(stage, cutout) if p["sharper_face"] else None
     if found:
         framed(cutout.crop(found[1]), MARGINS["roomy"]).save(stage.out_dir / "head.png")
-    stage.require_free_gpu("start", needed_mib=7000)
+    stage.require_free_gpu("start", needed_mib=NEEDS)
 
-    work = stage.out_dir / "_comfy"
-    shutil.rmtree(work, ignore_errors=True)
-    stage.progress("start", 0.0, "Starting ComfyUI")
-    comfy = Comfy(stage, work, stage.out_dir / "comfy.log")
-    try:
-        comfy.wait_ready()
-        out, head_file = stage.out_dir / "raw.ply", work / "head.ply"
-        camera = make(stage, comfy, p, names, "seen", out, LABELS, (0.0, 0.5 if found else 1.0))
-        if found:
-            alone = {**p, "gaussians": min(int(p["gaussians"]), HEAD_SPLATS)}
-            head_camera = make(stage, comfy, alone, names, "head", head_file, HEAD_LABELS, (0.5, 0.95))
-    finally:
-        comfy.stop()
+    out, head_file = stage.out_dir / "raw.ply", stage.out_dir / "head.ply"
+    camera = make(stage, p, files, "seen", out, LABELS, (0.0, 0.5 if found else 1.0))
+    if found:
+        alone = {**p, "gaussians": min(int(p["gaussians"]), HEAD_SPLATS)}
+        head_camera = make(stage, alone, files, "head", head_file, HEAD_LABELS, (0.5, 0.95))
     splat = read_ply(out)
     warning, fit = None, None
     ignored = len(views_of(stage))
@@ -268,7 +246,7 @@ def main() -> None:
             write_ply(out, splat)
         else:
             warning = "The separately made head did not fit the body, so the face is as the model first made it. Another seed may work."
-    shutil.rmtree(work, ignore_errors=True)
+    head_file.unlink(missing_ok=True)
     if float(abs(splat.points()).max()) > SPACE:
         warning = (warning + " " if warning else "") + "The splat did not fit the space the model works in, so its ends may be cut off or foggy. " + (
             "Set Room around the object to roomy, or try another seed." if framing == "close" else "Try another seed.")

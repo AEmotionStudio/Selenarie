@@ -1,6 +1,6 @@
 """Download one model from stages/models.toml. Started by the page's Models window and by `studio models`.
 
-    stages/comfy/.venv/bin/python scripts/get-model.py <model id>
+    stages/core/.venv/bin/python scripts/get-model.py <model id>
 
 Refuses a non-commercial model whose licence has not been accepted (models/accepted.json,
 written by the two above). Files that are already in one of the ComfyUI model
@@ -11,7 +11,6 @@ scripts/fetch.py does the downloading.
 from __future__ import annotations
 
 import json
-import re
 import shlex
 import subprocess
 import sys
@@ -19,23 +18,19 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MODELS = ROOT / "models" / "comfy"
-MODEL_PATHS = ROOT / "stages" / "comfy" / "extra_model_paths.yaml"
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "stages")]
 from fetch import get, link  # noqa: E402
+from modelfiles import OWN as MODELS, find_model_path  # noqa: E402
 
 
-def in_comfy_folders(folder_and_name: str) -> bool:
-    folder, name = folder_and_name.split("/", 1)
-    bases = re.findall(r"^\s*base_path:\s*(.+?)\s*$", MODEL_PATHS.read_text(), flags=re.M) if MODEL_PATHS.is_file() else []
-    return any(path.is_file() for base in {*bases, str(MODELS)} if (Path(base) / folder).is_dir()
-               for path in (Path(base) / folder).rglob(name))
+def there(folder_and_name: str) -> bool:
+    return find_model_path(*folder_and_name.split("/", 1)) is not None
 
 
 def fetch(item: dict) -> None:
     name = Path(item["file"]).name
     other = item.get("instead_of")
-    if in_comfy_folders(f"{item['to']}/{name}") or other and all(in_comfy_folders(o) for o in other):
+    if there(f"{item['to']}/{name}") or other and all(there(o) for o in other):
         print(f"already there: {name}", flush=True)
         return
     print(f"{item['repo']}: {name}", flush=True)

@@ -92,9 +92,9 @@ retry = "Try another picture"
 
 # What has to be on disk for this stage to run; the start-up screen checks it.
 [[requires]]
-name = "ComfyUI (private copy)"
-files = ["stages/comfy/ComfyUI/main.py", "stages/comfy/extra_model_paths.yaml"]
-setup = "scripts/setup-comfy.sh"
+name = "Python environment"
+files = ["stages/core/.venv/bin/python"]
+setup = "scripts/setup-core.sh"
 
 [[requires]]
 model = "qwen-image"

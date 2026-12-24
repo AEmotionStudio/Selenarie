@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Set up ActionMeshV2 for the motion stage: makes a splat follow a video.
-# Safe to re-run; finished steps are skipped. Run scripts/setup-comfy.sh first.
+# Safe to re-run; finished steps are skipped. Run scripts/setup-core.sh first.
 #
 # What it fetches, and under which terms:
 #   ActionMeshV2, code and weights (10.5 GB)   FAIR Noncommercial Research License, results included
@@ -14,7 +14,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 source "$ROOT/scripts/common.sh"
 STAGE=$ROOT/stages/motion
 PY=$STAGE/.venv/bin/python
-COMFY_PY=$ROOT/stages/comfy/.venv/bin/python
+CORE_PY=$ROOT/stages/core/.venv/bin/python
 CODE=$STAGE/vendor/actionmeshv2
 MODELS=$ROOT/models/motion
 VERSIONS=$ROOT/scripts/versions/motion.txt
@@ -31,7 +31,7 @@ TS=(VAST-AI/TripoSplat 56a96e603204ec410c4da60c13ea4fa09a2169a9)
 
 say() { printf '\n== %s\n' "$*"; }
 
-[ -x "$COMFY_PY" ] || { echo "ComfyUI's Python environment is missing; run scripts/setup-comfy.sh first" >&2; exit 1; }
+[ -x "$CORE_PY" ] || { echo "The shared Python environment is missing; run scripts/setup-core.sh first" >&2; exit 1; }
 
 say "ActionMeshV2's code"
 code "$CODE_REPO" "$CODE_COMMIT" "$CODE"
@@ -51,7 +51,7 @@ fetch() { # repo, revision, file, sha256, target folder
   local target=$5/$3
   if [ -e "$target" ]; then return; fi
   local got
-  got=$("$COMFY_PY" "$ROOT/scripts/fetch.py" "$1" "$3" "$2" "$4" | tail -n 1)
+  got=$("$CORE_PY" "$ROOT/scripts/fetch.py" "$1" "$3" "$2" "$4" | tail -n 1)
   link "$got" "$target"
   echo "$target"
 }
@@ -72,12 +72,12 @@ fetch "${DINO[@]}" model.safetensors 399fba97a95f22c36834418bc69373364a99af3a115
 fetch "${TS[@]}" vae/flux2-vae.safetensors d64f3a68e1cc4f9f4e29b6e0da38a0204fe9a49f2d4053f0ec1fa1ca02f9c4b5 "$MODELS/TripoSplat"
 fetch "${TS[@]}" vae/triposplat_vae_encoder_fp16.safetensors 602625a8027b9ed48c6bb817f773b70877038f05349c71be1117c1fca7e2ded7 "$MODELS/TripoSplat"
 # These two may be in a ComfyUI folder already.
-"$COMFY_PY" - "$ROOT" "$MODELS/TripoSplat" <<'EOF'
+"$CORE_PY" - "$ROOT" "$MODELS/TripoSplat" <<'EOF'
 import sys
 from pathlib import Path
 root, target = Path(sys.argv[1]), Path(sys.argv[2])
 sys.path[:0] = [str(root / "stages"), str(root / "scripts")]
-from comfylib import find_model_path
+from modelfiles import find_model_path
 from fetch import link as name_it
 for folder, name in (("vae", "triposplat_vae_decoder_fp16.safetensors"), ("clip_vision", "dino_v3_vit_h.safetensors")):
     link, found = target / folder / name, find_model_path(folder, name)

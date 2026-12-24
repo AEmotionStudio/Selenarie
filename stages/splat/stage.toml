@@ -148,9 +148,9 @@ label = "Give up after (minutes)"
 help = "Stops this stage with an error if it has not finished after this long."
 
 [[requires]]
-name = "ComfyUI (private copy)"
-files = ["stages/comfy/ComfyUI/main.py", "stages/comfy/extra_model_paths.yaml"]
-setup = "scripts/setup-comfy.sh"
+name = "Python environment"
+files = ["stages/core/.venv/bin/python"]
+setup = "scripts/setup-core.sh"
 
 [[requires]]
 model = "idol"

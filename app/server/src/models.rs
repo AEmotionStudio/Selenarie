@@ -581,8 +581,10 @@ fn accept(root: &Path, picked: Vec<Model>, adding: bool) -> Result<Vec<Model>, S
 /// Programs that have to be there before models can be fetched and used.
 /// Each with the space it takes in GB. What only some models need is named by the model itself (`env`).
 /// The small one comes first, so that a missing tool is known before the large download.
-const ENVIRONMENTS: [(&str, &str, f64); 2] =
-    [("stages/tools/node_modules/.bin/splat-transform", "scripts/setup-tools.sh", 0.3), ("stages/comfy/ComfyUI/main.py", "scripts/setup-comfy.sh", 7.0)];
+const ENVIRONMENTS: [(&str, &str, f64); 2] = [
+    ("stages/tools/node_modules/.bin/splat-transform", "scripts/setup-tools.sh", 0.3),
+    ("stages/core/.venv/bin/python", "scripts/setup-core.sh", 6.0),
+];
 
 /// The environment still to be made for this model, with its size in GB.
 fn own_environment<'a>(root: &Path, m: &'a Model) -> Option<(&'a str, f64)> {
@@ -607,12 +609,12 @@ fn too_small(gpus: &[sysinfo::Gpu], memory: Option<u64>) -> Vec<String> {
     let mut out = Vec::new();
     match gpus.first() {
         None => out.push("No NVIDIA graphics card was found (nvidia-smi did not answer). Every model needs one.".into()),
-        // A splat asks for 7000 MiB free, a picture drawn from words for 9500 (the stages' own checks).
+        // A splat asks for 5000 MiB free, a picture drawn from words for 9500 (the stages' own checks).
         Some(g) if g.total_mib < 11_000 => out.push(format!(
             "The {} has {:.0} GB of graphics memory; Selenarie was only tried with 12 GB. {}",
             g.name,
             g.total_mib as f64 / 1024.0,
-            if g.total_mib < 7_500 { "On this card most jobs will stop." } else { "Splats from photos need about 7 GB free. Drawing a picture from a description needs about 9.5 GB free and will stop." }
+            if g.total_mib < 6_000 { "On this card most jobs will stop." } else { "Splats from photos need about 5 GB free. Drawing a picture from a description needs about 9.5 GB free and will stop." }
         )),
         _ => {}
     }
@@ -666,7 +668,7 @@ pub fn steps(root: &Path, picked: &[Model]) -> Vec<Step> {
     let basic = unfinished(root).into_iter().map(|script| Step { title: format!("Programs ({script})"), program: script, args: Vec::new(), model: None, changes_programs: true });
     let models = picked.iter().filter(|m| !m.installed(root) || m.outdated(root)).map(|m| Step {
         title: m.title.clone(),
-        program: "stages/comfy/.venv/bin/python",
+        program: "stages/core/.venv/bin/python",
         args: vec!["scripts/get-model.py".into(), m.id.clone()],
         model: Some(m.id.clone()),
         changes_programs: !m.run.is_empty(),

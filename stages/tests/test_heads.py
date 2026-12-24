@@ -108,11 +108,30 @@ def test_a_wrong_head_is_refused():
     assert whole is None and fit["head_colour"] > headlib.WORST_COLOUR
 
 
-def test_the_second_picture_has_its_own_files():
-    p = {"seed": 1, "steps": 2, "guidance": 3.0, "gaussians": 1000}
-    names = dict.fromkeys(("unet", "vision", "vae", "decoder"), "x")
-    flow = splat.build_workflow(p, names, "head")
-    assert flow["image"]["inputs"]["image"] == "head.png" and flow["camera"]["inputs"]["filename"] == "head.json" and flow["save"]["inputs"]["filename_prefix"] == "head"
+def test_the_head_is_made_from_its_own_picture(tmp_path, monkeypatch):
+    Image.new("RGB", (8, 8), "red").save(tmp_path / "seen.png")
+    Image.new("RGB", (8, 8), "blue").save(tmp_path / "head.png")
+    said, asked = [], {}
+
+    class Stage:
+        out_dir = tmp_path
+
+        def progress(self, step, fraction, message):
+            said.append((fraction, message))
+
+    def fake(picture, files, *, report, **given):
+        asked.update(given, colour=picture.getpixel((0, 0)))
+        report("sample", "step 1/2", 0.0)
+        return figure(200, (0, 0, 0), (0.1, 0.1, 0.1)), [0.0, 1.0, 0.0, 0.0, 0.0]
+
+    monkeypatch.setattr(splat.idollib, "make", fake)
+    p = {"seed": 1, "steps": 2, "guidance": 3.0, "gaussians": 1000, "timeout_minutes": 1}
+    camera = splat.make(Stage(), p, {}, "head", tmp_path / "head.ply", splat.HEAD_LABELS, (0.5, 1.0))
+    assert asked == {"seed": 1, "steps": 2, "strength": 4.0, "splats": 1000, "colour": (0, 0, 255)}
+    assert said == [(0.54, "Shaping the head: step 1/2")] and camera == {"yaw": 0.0, "pitch": 0.0}
+    assert len(splat.read_ply(tmp_path / "head.ply")) == 200
+    with pytest.raises(SystemExit, match="gave up after 0 minutes"):
+        splat.make(Stage(), {**p, "timeout_minutes": 0}, {}, "head", tmp_path / "head.ply", splat.HEAD_LABELS, (0.5, 1.0))
 
 
 def test_only_long_open_edges_are_rims():

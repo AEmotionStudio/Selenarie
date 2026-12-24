@@ -5,14 +5,13 @@ The ComfyUI checkout and its Python environment live in ``stages/comfy``
 for the length of its job, submits one workflow, and stops the server again so
 GPU and system memory are fully released afterwards.
 
-Needs ``aiohttp`` for live progress (it is one of ComfyUI's own requirements).
+Needs ``aiohttp`` for live progress; without it the elapsed time is shown.
 """
 
 from __future__ import annotations
 
 import json
 import os
-import re
 import signal
 import socket
 import subprocess
@@ -28,35 +27,8 @@ from stagelib import Stage
 
 STAGE_DIR = Path(__file__).resolve().parent / "comfy"
 COMFY_DIR = STAGE_DIR / "ComfyUI"
+PYTHON = STAGE_DIR / ".venv" / "bin" / "python"  # ComfyUI has an environment of its own
 MODEL_PATHS = STAGE_DIR / "extra_model_paths.yaml"
-
-
-def find_model_path(folder: str, name: str) -> Path | None:
-    """Where a model file is, in the first of the ComfyUI model folders that has it, or None."""
-    for base in re.findall(r"^\s*base_path:\s*(.+?)\s*$", MODEL_PATHS.read_text(), flags=re.M):
-        for path in sorted((Path(base) / folder).rglob(name)) if (Path(base) / folder).is_dir() else ():
-            if path.is_file():
-                return path
-    return None
-
-
-def find_model(folder: str, name: str) -> str | None:
-    """Name ComfyUI knows a model file by (it may sit in a subfolder), or None when it is missing."""
-    path = find_model_path(folder, name)
-    if path is None:
-        return None
-    return str(path.relative_to(next(parent for parent in path.parents if parent.name == folder)))
-
-
-def need_model(stage_name: str, folder: str, name: str, source: str) -> str:
-    """Like find_model, but stops the stage with a plain message when the file is missing."""
-    found = find_model(folder, name)
-    if found is None:
-        raise SystemExit(
-            f"{stage_name}: {name} was not found in any {folder} folder. It is part of {source}; "
-            "run `scripts/studio.sh models` to download it."
-        )
-    return found
 
 
 def free_port() -> int:
@@ -88,10 +60,10 @@ class Comfy:
 
     def __init__(self, stage: Stage, work: Path, log_path: Path, python: str | None = None,
                  model_paths: Path | None = None, extra_args: list[str] | None = None) -> None:
-        """``python`` is ComfyUI's own interpreter when the caller runs in another environment;
+        """``python`` runs it instead of its own environment;
         ``model_paths`` replaces the project's model paths file, for a caller that adds folders to it;
         ``extra_args`` are further ComfyUI options."""
-        if not (COMFY_DIR / "main.py").is_file():
+        if not (COMFY_DIR / "main.py").is_file() or not (python or PYTHON.exists()):
             raise SystemExit(f"{stage.name}: ComfyUI is not installed; run scripts/setup-comfy.sh")
         self.stage = stage
         self.port = free_port()
@@ -102,7 +74,7 @@ class Comfy:
         self.log = open(log_path, "wb")
         self.process = subprocess.Popen(
             [
-                python or sys.executable, str(COMFY_DIR / "main.py"),
+                str(python or PYTHON), str(COMFY_DIR / "main.py"),
                 "--listen", "127.0.0.1", "--port", str(self.port), "--disable-auto-launch",
                 "--extra-model-paths-config", str(model_paths or MODEL_PATHS),
                 "--input-directory", str(self.dirs["input"]),

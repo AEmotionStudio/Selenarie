@@ -16,9 +16,9 @@ use crate::sysinfo::{self, Gpu, Memory};
 use crate::{logo, term};
 
 /// What making a splat asks for on the graphics card (stages/splat/run.py). Drawing a picture from words asks for more.
-const JOB_GPU_MIB: u64 = 7000;
-/// About what making a splat needs in system memory (Idol and TripoSplat took 5.7 to 6.2 GB).
-const JOB_RAM: u64 = 7 << 30;
+const JOB_GPU_MIB: u64 = 5000;
+/// About what making a splat needs in system memory (Idol and TripoSplat took 2.3 GB; the rest is room for the other steps).
+const JOB_RAM: u64 = 5 << 30;
 const LOW_DISK: u64 = 20 << 30;
 const BIG_JOBS: u64 = 20 << 30;
 

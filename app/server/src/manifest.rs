@@ -465,8 +465,8 @@ impl Manifest {
 /// - `models/x.pt`: a file or folder, relative to the project folder; it may
 ///   start with `${VAR:-default}`, read from the environment.
 /// - `comfy:folder/name`: a file named `name` anywhere under `folder` in one
-///   of the ComfyUI model folders listed in `stages/comfy/extra_model_paths.yaml`,
-///   searched the way the stages search them.
+///   of the model folders listed in `models/folders.txt`, searched the way
+///   the stages search them (stages/modelfiles.py).
 /// - `hf:org/name`, `hf:org/name/path/file`: a downloaded Hugging Face
 ///   repository, or one file of it, in the project's cache (or `HF_HUB_CACHE`).
 /// - `a | b + c`: `a`, or both `b` and `c`.
@@ -477,7 +477,13 @@ pub fn present(root: &Path, spec: &str) -> bool {
 fn present_one(root: &Path, item: &str) -> bool {
     if let Some(rest) = item.strip_prefix("comfy:") {
         let Some((folder, name)) = rest.rsplit_once('/') else { return false };
-        return comfy_model_bases(root).iter().any(|base| find_file(&base.join(folder), name, 4));
+        // What ComfyUI called two of the folders before.
+        let old = match folder {
+            "diffusion_models" => "unet",
+            "text_encoders" => "clip",
+            _ => folder,
+        };
+        return model_bases(root).iter().any(|base| find_file(&base.join(folder), name, 4) || (old != folder && find_file(&base.join(old), name, 4)));
     }
     if let Some(spec) = item.strip_prefix("hf:") {
         let mut parts = spec.splitn(3, '/');
@@ -502,19 +508,12 @@ fn expand_env(item: &str) -> String {
     format!("{value}{after}")
 }
 
-/// The `base_path` entries of the private ComfyUI's model list, or the
-/// project's own models folder when setup has not written that list yet.
-fn comfy_model_bases(root: &Path) -> Vec<PathBuf> {
-    let list = std::fs::read_to_string(root.join("stages/comfy/extra_model_paths.yaml")).unwrap_or_default();
-    let mut bases: Vec<PathBuf> = list
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("base_path:"))
-        .map(|p| PathBuf::from(p.trim()))
-        .collect();
-    if bases.is_empty() {
-        bases.push(root.join("models/comfy"));
-    }
-    bases
+/// The folders that hold a folder for each kind of model, as scripts/model-paths.sh
+/// wrote them down, or the project's own when it has not run yet.
+fn model_bases(root: &Path) -> Vec<PathBuf> {
+    let list = std::fs::read_to_string(root.join("models/folders.txt")).unwrap_or_default();
+    let bases: Vec<PathBuf> = list.lines().filter(|line| line.starts_with('/')).map(PathBuf::from).collect();
+    if bases.is_empty() { vec![root.join("models/comfy")] } else { bases }
 }
 
 fn find_file(dir: &Path, name: &str, depth: u32) -> bool {
@@ -692,6 +691,12 @@ type = "bool"
         assert!(!present(&dir, "gone.txt"));
         assert!(present(&dir, "comfy:loras/a.safetensors"), "found in a subfolder");
         assert!(!present(&dir, "comfy:vae/a.safetensors"));
+        std::fs::create_dir_all(dir.join("theirs/unet")).unwrap();
+        std::fs::write(dir.join("theirs/unet/b.safetensors"), b"").unwrap();
+        assert!(!present(&dir, "comfy:diffusion_models/b.safetensors"));
+        std::fs::write(dir.join("models/folders.txt"), format!("# a note\n{0}/models/comfy\n{0}/theirs\n", dir.display())).unwrap();
+        assert!(present(&dir, "comfy:diffusion_models/b.safetensors"), "in another ComfyUI, under the older name");
+        assert!(present(&dir, "comfy:loras/a.safetensors") && !present(&dir, "comfy:vae/b.safetensors"));
         std::fs::write(dir.join("models/hf/hub/models--org--name/snapshots/abc/w.bin"), b"").unwrap();
         assert!(present(&dir, "hf:org/name/w.bin") && !present(&dir, "hf:org/name/x/w.bin"));
         assert!(present(&dir, "hf:org/name") && !present(&dir, "hf:org/other"));

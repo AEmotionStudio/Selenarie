@@ -1,6 +1,6 @@
-"""Cutting a subject out of a picture, with BEN3 or BiRefNet. For stages that run in ComfyUI's environment.
+"""Cutting a subject out of a picture, with BEN3 or BiRefNet. For stages that run in the shared environment (stages/core).
 
-BiRefNet is loaded with ComfyUI's own code, BEN3 with its authors', which scripts/setup-ben3.sh fetches.
+BiRefNet's network is in stages/native/birefnet.py. BEN3 is loaded with its authors' code, which scripts/setup-ben3.sh fetches.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ CUT_SHARE = 0.05  # of an edge's length; an ear tip or a blade just touching it 
 os.environ.setdefault("HF_HUB_CACHE", str(ROOT / "models" / "hf" / "hub"))
 os.environ.setdefault("HF_HUB_OFFLINE", "1")  # nothing is downloaded during a job
 
-from comfylib import COMFY_DIR, find_model_path  # noqa: E402
+from modelfiles import find_model_path  # noqa: E402
 
 
 def own_transparency(picture) -> bool:
@@ -74,22 +74,48 @@ def _birefnet(who: str):
     path = find_model_path("background_removal", "birefnet.safetensors")
     if path is None:
         raise SystemExit(f"{who}: BiRefNet was not found; run `scripts/studio.sh models` to download it")
-    sys.path.insert(0, str(COMFY_DIR))
-    import comfy.bg_removal_model
-    import numpy as np
-    import torch
-    from PIL import Image
-
-    model = comfy.bg_removal_model.load(str(path))
-    if model is None:
-        raise SystemExit(f"{who}: {path.name} is not a background remover ComfyUI knows")
+    model = birefnet(path, who)
 
     def cut(picture):
-        pixels = torch.from_numpy(np.asarray(picture).astype(np.float32) / 255.0)[None]
-        with torch.inference_mode():
-            mask = model.encode_image(pixels)[0].float().cpu().clamp(0, 1).numpy()
+        import numpy as np
+        from PIL import Image
+
         out = picture.convert("RGBA")
-        out.putalpha(Image.fromarray((mask * 255).round().astype(np.uint8)))
+        out.putalpha(Image.fromarray((mask_of(model, np.asarray(picture)) * 255).round().astype(np.uint8)))
         return out
 
     return cut
+
+
+def birefnet(path: Path, who: str, device: str = "cuda"):
+    import torch
+    from safetensors import SafetensorError
+    from safetensors.torch import load_file
+
+    from native.birefnet import BiRefNet
+
+    with torch.device("meta"):
+        model = BiRefNet(operations=torch.nn)
+    try:
+        model.load_state_dict(load_file(path), assign=True)
+    except (RuntimeError, SafetensorError) as error:
+        raise SystemExit(f"{who}: {path} is not the BiRefNet that Selenarie knows: {str(error)[:200]}") from None
+    return model.to(device=device, dtype=torch.float32).eval()
+
+
+def mask_of(model, pixels):
+    """How solid each pixel of an RGB picture (height, width, 3; 0 to 255) is, from 0 to 1. The network looks at 1024 x 1024."""
+    import numpy as np
+    import torch
+    import torch.nn.functional as F
+
+    device = next(model.parameters()).device
+    with torch.inference_mode():
+        picture = torch.from_numpy(pixels[:, :, :3].astype(np.float32) / 255.0).to(device).movedim(-1, 0)[None]
+        height, width = picture.shape[2:]
+        if (height, width) != (1024, 1024):
+            picture = F.interpolate(picture, size=(1024, 1024), mode="bicubic", antialias=True)
+        picture = (picture * 255).clip(0, 255).round() / 255
+        mean, spread = (torch.tensor(v, device=device).view(3, 1, 1) for v in ((0.485, 0.456, 0.406), (0.229, 0.224, 0.225)))
+        mask = F.interpolate(model(pixel_values=(picture - mean) / spread).float(), size=(height, width), mode="bicubic")
+    return mask.sigmoid()[0, 0].cpu().numpy()

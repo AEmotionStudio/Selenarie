@@ -77,7 +77,7 @@ You can also open a splat you already have (PLY, SPZ, SOG, SPLAT or KSPLAT) to c
 ## What you need
 
 - **Linux**, 64-bit, as new as Ubuntu 22.04 or newer. It does not run on Windows or macOS.
-- **An NVIDIA graphics card**, with NVIDIA's driver 580 or newer. AMD and Intel cards do not work. It was built and tested on an RTX 4070 with 12 GB; making a splat from a photo needs about 7 GB free, and drawing from a description about 9.5 GB.
+- **An NVIDIA graphics card**, with NVIDIA's driver 580 or newer. AMD and Intel cards do not work. It was built and tested on an RTX 4070 with 12 GB; making a splat from a photo needs about 5 GB free, and drawing from a description about 9.5 GB.
 
   | Card | What works |
   |---|---|
@@ -89,7 +89,7 @@ You can also open a splat you already have (PLY, SPZ, SOG, SPLAT or KSPLAT) to c
   | GTX 10 and older | Nothing |
 
 - **Memory:** 32 GB is advised. 16 GB should be enough for photos; drawing from a description needs more.
-- **Disk space:** about 11 GB for the small start, which makes splats from photos. Each further thing takes between 6 and 57 GB; see [the list](docs/guide.md#disk-space).
+- **Disk space:** about 10 GB for the small start, which makes splats from photos. Each further thing takes between 6 and 57 GB; see [the list](docs/guide.md#disk-space).
 - **These programs:**
 
   | Program | Version | Where from |
@@ -156,8 +156,8 @@ The page and `stages/models.toml` have the details; the publisher's own page is 
 ```sh
 (cd app/server && cargo test && cargo clippy --all-targets -- -D warnings)
 (cd app/ui && pnpm check)
-uv pip install --python stages/comfy/.venv/bin/python pytest
-stages/comfy/.venv/bin/python -m pytest stages/tests     # the small start makes this environment
+uv pip install --python stages/core/.venv/bin/python pytest
+stages/core/.venv/bin/python -m pytest stages/tests     # the small start makes this environment
 ```
 
 gsplat, which fits places and moving splats, has no ready-made release for this version of PyTorch. The one in `vendor/wheels` is for the GTX 16 and RTX 20 to 50 series. Where it does not work the setup builds one, which needs NVIDIA's CUDA toolkit 13; `scripts/build-wheels.sh` makes it anew.

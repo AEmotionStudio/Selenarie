@@ -7,7 +7,7 @@ from words, GEM-X reads them from a video. Both run in stages/body, in an enviro
 A head made with UIKA talks: stages/face finds how the face moves from words, which it speaks, from a recording of a
 voice, or from a video of a face.
 
-Runs in ComfyUI's environment (`.venv` is a link to it).
+Runs in the shared environment (`.venv` is a link to stages/core/.venv).
 """
 
 from __future__ import annotations
@@ -104,7 +104,7 @@ def picture_of(splat: Path, about: dict, folder: Path) -> Path:
 
 def wan(words: str, seed: int, count: int) -> dict:
     """The workflow: two steps with the model for coarse movement, two with the one for detail."""
-    from comfylib import need_model
+    from modelfiles import need_model
 
     def node(kind: str, **inputs) -> dict:
         return {"class_type": kind, "inputs": inputs}

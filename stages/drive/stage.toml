@@ -174,6 +174,11 @@ retry = "Try another movement"
 when = "follow=film"
 
 [[requires]]
+name = "Python environment"
+files = ["stages/core/.venv/bin/python"]
+setup = "scripts/setup-core.sh"
+
+[[requires]]
 model = "kimodo"
 when = "follow=skeleton + source=words"
 
@@ -184,11 +189,6 @@ when = "follow=skeleton + source=video"
 [[requires]]
 model = "talking"
 when = "follow=face"
-
-[[requires]]
-name = "ComfyUI (private copy)"
-files = ["stages/comfy/ComfyUI/main.py", "stages/comfy/extra_model_paths.yaml"]
-setup = "scripts/setup-comfy.sh"
 
 [[requires]]
 model = "wan22-i2v"
