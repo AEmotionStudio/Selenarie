@@ -30,7 +30,7 @@ In the viewer you can cut parts away with a lasso or a box, and compare two spla
 Under **How it moves**, choose *words* and write one movement in a sentence ("it raises its right arm and waves"), or choose *video* and give a video of yours. You can also start a new splat from a video: its first frame, or the moment you choose, is then the photo.
 
 - The video has to start in the pose of the splat, with the whole subject in view all the time. A still camera works best.
-- From words, a video of the movement is made first (Wan 2.2). On the page you can have the job wait there, so that you can look at it before the splat follows.
+- From words, a video of the movement is made first (Wan 2.2), which takes one to two minutes. On the page you can have the job wait there, so that you can look at it before the splat follows.
 - It needs about 9.5 GB free on the graphics card. On the disk it takes 20 GB, and 37 GB more for movements in words.
 - People made with LHM++ move in a better and faster way; see **People**.
 - **ActionMeshV2, which finds the movement, is for non-commercial use only, and so are the moving splats it makes.** The still splat and films of it are not affected.
@@ -186,7 +186,7 @@ The small start takes about 10 GB: 6 GB of programs and 4 GB of models. Everythi
 | For | More disk space | While it is set up |
 |---|---|---|
 | Drawing from a description | 8 to 17 GB for each model | |
-| ComfyUI, which comes with the first of Qwen-Image 2.1 and movements in words | 7 GB | |
+| ComfyUI, which comes with Qwen-Image 2.1 | 7 GB | |
 | Everyday things with SAM 3D Objects | 11 GB | 19 GB |
 | Several photos of one object | 15 GB | |
 | People | 14 GB, and 8 GB more to draw the other sides from one photo (FLUX.2 klein 4B) | |

@@ -114,6 +114,81 @@ def test_a_video_of_the_user_s(drive, tmp_path, monkeypatch):
         run(video="input/empty.mp4")
 
 
+def test_a_movement_in_words(drive, tmp_path, monkeypatch):
+    """A stand-in for Wan, which moves a red square to the right."""
+    import wanlib
+
+    asked, late = [], [0.0]
+
+    class Wan:
+        def __init__(self, stage_name, where):
+            assert where == {"vae": "a file"}
+
+        def __call__(self, words, picture, seed, count, report):
+            asked.append((words, picture.getpixel((0, 0)), seed, count))
+            report("Making the movement", 0.5)
+            late[0] = 61.0
+            report("Adding detail", 0.9)
+            frames = [Image.new("RGB", (160, 160), "gray") for _ in range(count)]
+            for i, frame in enumerate(frames):
+                frame.paste("red", (10 + 2 * i, 50, 50 + 2 * i, 110))
+            return frames
+
+    class Cutter:
+        NEEDS = {"ben3": 0}
+
+        def __init__(self, *_):
+            pass
+
+        def __call__(self, picture):
+            out = np.array(picture.convert("RGBA"))
+            out[..., 3] = np.where(out[..., 0].astype(int) - out[..., 1] > 60, 255, 3)
+            return Image.fromarray(out)
+
+    def still(splat, about, work):
+        Image.new("RGB", (160, 160), "blue").save(work / "first.png")
+        return work / "first.png"
+
+    clock = drive.time.monotonic
+    monkeypatch.setattr(drive.time, "monotonic", lambda: clock() + late[0])
+    monkeypatch.setattr(wanlib, "Wan", Wan)
+    monkeypatch.setattr(wanlib, "files", lambda _: {"vae": "a file"})
+    monkeypatch.setattr(wanlib, "MEMORY", 0)
+    monkeypatch.setattr(drive, "Cutter", Cutter)
+    monkeypatch.setattr(drive, "picture_of", still)
+    monkeypatch.setenv("STUDIO_MIN_FREE_GPU_MIB", "0")
+    monkeypatch.setattr(wanlib, "NEEDS", 0)
+    (tmp_path / "finish").mkdir()
+    (tmp_path / "finish/a.ply").write_text("a splat")
+    (tmp_path / "finish/about.json").write_text(json.dumps({"camera": {"yaw": 0.0, "pitch": 0.0}, "matrix": np.eye(4).ravel().tolist()}))
+    (tmp_path / "finish/result.json").write_text(json.dumps(
+        {"params": {"splat": "finish/a.ply"}, "outputs": {"splat": "finish/a.ply", "about": "finish/about.json"}, "metrics": {}}))
+
+    def run(**params):
+        late[0] = 0.0
+        (tmp_path / "p.json").write_text(json.dumps({"source": "words", "words": " it hops ", "model": "wan22-i2v", "cutter": "ben3", "seconds": 1.5, "seed": 3, **params}))
+        monkeypatch.setattr(sys, "argv", ["run.py", "--job", str(tmp_path), "--params", str(tmp_path / "p.json")])
+        drive.main()
+        return json.loads((tmp_path / "drive/result.json").read_text())["metrics"]
+
+    with pytest.raises(SystemExit, match="gave up after 1 minutes"):
+        run(timeout_minutes=1)
+    assert not (tmp_path / "drive/made.zip").exists()
+    made = run()
+    assert (made["frames"], made["fps"], made["model"], made["reused"]) == (25, 16, "wan22-i2v", False)
+    assert asked[-1] == ("it hops", (0, 0, 255), 3, 25)
+    import io
+    import zipfile
+
+    with zipfile.ZipFile(tmp_path / "drive/frames.zip") as pack:
+        lefts = [np.flatnonzero((np.asarray(Image.open(io.BytesIO(pack.read(name))))[..., 3] > 127).any(0))[0] for name in sorted(pack.namelist())]
+    assert len(lefts) == 25 and lefts == sorted(lefts) and lefts[-1] - lefts[0] >= 24, "in their order"
+    run()
+    assert len(asked) == 2, "the same film is not made twice"
+    run(seed=4)
+    assert len(asked) == 3 and asked[-1][2] == 4
+
+
 @pytest.mark.parametrize("bones,params,told", [
     (False, {"source": "words", "words": "walks"}, "has no skeleton"),
     (True, {"source": "words", "words": " "}, "say in a sentence"),

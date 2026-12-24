@@ -485,7 +485,6 @@ licence = "Apache-2.0"
 url = "https://huggingface.co/Wan-AI/Wan2.2-I2V-A14B"
 terms = "open"
 files = [
-  "stages/comfy/ComfyUI/main.py",
   "comfy:vae/wan_2.1_vae.safetensors",
   "comfy:text_encoders/umt5_xxl_int8_convrot.safetensors",
   "comfy:loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors",
@@ -501,6 +500,3 @@ downloads = [
   { repo = "Comfy-Org/Wan-2.2", revision = "5df3a4a3ed0628002308022198249dbbbd045d09", file = "split_files/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors", sha256 = "6122e79d55e0f235698d11d657f3b196c5273c830da00b2b013c5a048d5e6a42", to = "diffusion_models" },
   { repo = "Comfy-Org/Wan-2.2", revision = "5df3a4a3ed0628002308022198249dbbbd045d09", file = "split_files/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors", sha256 = "5471a457b6ac404202a5fbe6c11595a3d5641fc766b00f38763f72303fffc21e", to = "diffusion_models" },
 ]
-run = ["scripts/setup-comfy.sh"]
-env = "stages/comfy/.venv"
-env_gb = 7.1

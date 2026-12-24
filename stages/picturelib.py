@@ -1,4 +1,4 @@
-"""What the drawing models that Selenarie runs itself have in common: kleinlib.py and mosslib.py."""
+"""What the models that Selenarie draws with itself have in common: kleinlib.py, mosslib.py and wanlib.py."""
 
 from __future__ import annotations
 

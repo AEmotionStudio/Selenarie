@@ -77,11 +77,12 @@ def test_turned_eight_bits_are_unpacked(tmp_path):
     about = {"format": "int8_tensorwise", "convrot": True, "convrot_groupsize": 256}
     note = torch.tensor(list(json.dumps(about).encode()), dtype=torch.uint8)
     save_file({"part.weight": (stored / scale).round().to(torch.int8), "part.weight_scale": scale, "part.comfy_quant": note}, tmp_path / "a.safetensors")
-    file = packed.File("concept", tmp_path / "a.safetensors", "cpu", torch.float32)
-    layer = file.part(lambda: torch.nn.ModuleDict({"part": torch.nn.Linear(512, 6, bias=False)}))["part"]
     x = torch.randn(3, 4, 512, generator=torch.Generator().manual_seed(2))
-    assert layer.weight.dtype == torch.int8
-    assert (layer(x) - x @ plain.T).std() < 0.02 * (x @ plain.T).std()
+    for dtype in (torch.bfloat16, torch.float16, torch.float32):  # the first is what draws; it multiplies in another way
+        file = packed.File("concept", tmp_path / "a.safetensors", "cpu", dtype)
+        layer = file.part(lambda: torch.nn.ModuleDict({"part": torch.nn.Linear(512, 6, bias=False)}))["part"]
+        assert layer.weight.dtype == torch.int8
+        assert (layer(x.to(dtype)).float() - x @ plain.T).std() < 0.02 * (x @ plain.T).std()
     assert torch.allclose(file.rows("part", [4, 0, 4]), plain[[4, 0, 4]], atol=0.05)
 
 

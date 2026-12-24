@@ -1,4 +1,4 @@
-"""Run one workflow on the project's own headless ComfyUI. Shared by the stages that use it.
+"""Run one workflow on the project's own headless ComfyUI. Only drawing with Qwen-Image 2.1 still does.
 
 The ComfyUI checkout and its Python environment live in ``stages/comfy``
 (``scripts/setup-comfy.sh``). A stage starts the server on a free local port

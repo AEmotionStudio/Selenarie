@@ -17,6 +17,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import zipfile
 from pathlib import Path
 
@@ -50,16 +51,6 @@ FACE = STAGE_DIR.parent / "face"
 FACE_NEEDS = 1500  # MiB, for a voice; a face in a video is read without the card
 SPOKEN_MOST = 90.0  # seconds; about 1400 letters
 QUIET = -70.0  # decibels: what is no louder than this all along holds no voice
-
-
-class FirstPart:
-    """The stage, for a helper that reports its own progress from 0 to 1 but does only the first part of the work."""
-
-    def __init__(self, stage: Stage, share: float) -> None:
-        self.name, self.log, self.whole, self.share = stage.name, stage.log, stage, share
-
-    def progress(self, step: str, fraction: float | None = None, message: str | None = None) -> None:
-        self.whole.progress(step, None if fraction is None else round(fraction * self.share, 3), message)
 
 
 def frames_for(seconds: float) -> int:
@@ -102,46 +93,6 @@ def picture_of(splat: Path, about: dict, folder: Path) -> Path:
     return out
 
 
-def wan(words: str, seed: int, count: int) -> dict:
-    """The workflow: two steps with the model for coarse movement, two with the one for detail."""
-    from modelfiles import need_model
-
-    def node(kind: str, **inputs) -> dict:
-        return {"class_type": kind, "inputs": inputs}
-
-    def file(folder: str, name: str) -> str:
-        return need_model("drive", folder, name, "Wan 2.2")
-
-    def half(which: str, first: str) -> dict:
-        a, b, c = first, f"{first}l", f"{first}s"
-        return {
-            a: node("UNETLoader", unet_name=file("diffusion_models", f"wan2.2_i2v_{which}_noise_14B_fp8_scaled.safetensors"), weight_dtype="default"),
-            b: node("LoraLoaderModelOnly", model=[a, 0], strength_model=1.0,
-                    lora_name=file("loras", f"wan2.2_i2v_lightx2v_4steps_lora_v1_{which}_noise.safetensors")),
-            c: node("ModelSamplingSD3", model=[b, 0], shift=5.0),
-        }
-
-    def sampler(model: str, latent: list, begin: int, end: int, first: bool) -> dict:
-        return node("KSamplerAdvanced", model=[model, 0], latent_image=latent, positive=["start", 0], negative=["start", 1],
-                    add_noise="enable" if first else "disable", noise_seed=seed if first else 0, return_with_leftover_noise="enable" if first else "disable",
-                    steps=4, cfg=1.0, sampler_name="euler", scheduler="simple", start_at_step=begin, end_at_step=end)
-
-    return {
-        "text": node("CLIPLoader", clip_name=file("text_encoders", "umt5_xxl_int8_convrot.safetensors"), type="wan", device="default"),
-        "words": node("CLIPTextEncode", clip=["text", 0], text=words),
-        "nothing": node("CLIPTextEncode", clip=["text", 0], text=""),
-        "vae": node("VAELoader", vae_name=file("vae", "wan_2.1_vae.safetensors")),
-        "picture": node("LoadImage", image="first.png"),
-        "start": node("WanImageToVideo", positive=["words", 0], negative=["nothing", 0], vae=["vae", 0], start_image=["picture", 0],
-                      width=SIDE, height=SIDE, length=count, batch_size=1),
-        **half("high", "high"), **half("low", "low"),
-        "coarse": sampler("highs", ["start", 2], 0, 2, True),
-        "fine": sampler("lows", ["coarse", 0], 2, 4, False),
-        "decode": node("VAEDecode", samples=["fine", 0], vae=["vae", 0]),
-        "save": node("SaveImage", images=["decode", 0], filename_prefix="frame"),
-    }
-
-
 def film(pictures: Path, pattern: str, fps: int, out: Path, quality: int) -> None:
     done = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-framerate", str(fps), "-start_number", "0", "-i", str(pictures / pattern),
                            "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2:color=0xBFBFBF", "-c:v", "libx264", "-crf", str(quality), "-pix_fmt", "yuv420p",
@@ -151,7 +102,9 @@ def film(pictures: Path, pattern: str, fps: int, out: Path, quality: int) -> Non
 
 
 def from_words(stage: Stage, work: Path) -> tuple[list[Path], dict]:
-    from comfylib import Comfy
+    from PIL import Image
+
+    import wanlib
 
     words = (stage.params["words"] or "").strip()
     if not words:
@@ -164,24 +117,24 @@ def from_words(stage: Stage, work: Path) -> tuple[list[Path], dict]:
     key = stage.key_of(stage.job_path(raw), unfinished_view(about), words, model, stage.params["seed"], count)
     kept = stage.earlier("made.zip", key)
     if kept is None:
-        stage.require_free_memory("video", 9000)
-        stage.require_free_gpu("video", 7000)
+        files = wanlib.files("drive")
+        stage.require_free_memory("video", wanlib.MEMORY)
+        stage.require_free_gpu("video", wanlib.NEEDS)
         stage.progress("still", 0.02, "Taking a picture of the splat")
         first = picture_of(stage.job_path(finish["outputs"]["splat"]), about, work)
-        workflow = wan(words, int(stage.params["seed"]), count)
-        comfy = Comfy(FirstPart(stage, CUT_FROM["words"]), work / "comfy", stage.out_dir / "comfy.log")
-        try:
-            shutil.copy(first, comfy.dirs["input"] / "first.png")
-            stage.progress("video", 0.04, "Starting ComfyUI")
-            comfy.wait_ready()
-            comfy.run(workflow, {"text": "Reading your words", "high": "Loading the video model", "coarse": "Making the movement",
-                                 "low": "Loading the second half of the video model", "fine": "Adding detail", "decode": "Turning it into pictures"},
-                      {"high": 4.0, "low": 4.0, "coarse": 14.0, "fine": 14.0, "decode": 4.0}, int(stage.params["timeout_minutes"]), 200.0)
-        finally:
-            comfy.stop()
-        made = sorted(comfy.dirs["output"].glob("frame_*.png"))
-        if len(made) != count:
-            raise SystemExit(f"drive: the video has {len(made)} frames instead of {count}; see comfy.log")
+        end = time.monotonic() + 60 * int(stage.params["timeout_minutes"])
+
+        def report(word: str, share: float) -> None:
+            if time.monotonic() > end:
+                raise SystemExit(f"drive: gave up after {stage.params['timeout_minutes']} minutes")
+            stage.progress("video", round(CUT_FROM["words"] * (0.05 + 0.95 * share), 3), word)
+
+        with Image.open(first) as picture:
+            frames = wanlib.Wan("drive", files)(words, picture, int(stage.params["seed"]), count, report)
+        made = []
+        for i, frame in enumerate(frames):
+            made.append(work / f"frame_{i:05d}.png")
+            frame.save(made[-1])
         stage.forget("made.zip")
         packed(made, stage.out_dir / "made.zip")
         stage.keep("made.zip", key)

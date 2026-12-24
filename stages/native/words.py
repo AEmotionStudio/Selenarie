@@ -1,12 +1,13 @@
-"""Text to the numbers that the Qwen models read.
+"""Text to the numbers that the reading networks take.
 
 A tokenizer is a list of words (pieces of text, numbered in their order) and a list of what is joined to what, most
-common first. Both lists are Qwen's, Apache-2.0: see qwen_merges.LICENSE in stages/assets.
+common first. Both lists are Qwen's, Apache-2.0: see qwen_merges.LICENSE in stages/assets. Wan's reader has its own way.
 """
 
 from __future__ import annotations
 
 import lzma
+import struct
 from pathlib import Path
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
@@ -47,3 +48,51 @@ def qwen35():
     """Qwen 3.5, with more words, in an order of their own. An accent on its own counts as a letter here."""
     words, pairs = lzma.decompress((ASSETS / "qwen35_words.txt.xz").read_bytes()).decode("utf-8").split("\n\n")
     return _built(words.split("\n"), _pairs(pairs.split("\n")), MARKS + SOUNDS, CUT.replace("LETTERS", r"[\p{L}\p{M}]").replace("LETTER", r"\p{L}\p{M}"))
+
+
+def _fields(raw: bytes):
+    """The numbered fields of a protobuf message."""
+    at = 0
+
+    def whole() -> int:
+        nonlocal at
+        out = shift = 0
+        while True:
+            byte = raw[at]
+            at += 1
+            out |= (byte & 127) << shift
+            shift += 7
+            if byte < 128:
+                return out
+
+    while at < len(raw):
+        key = whole()
+        kind = key & 7
+        if kind == 0:
+            yield key >> 3, whole()
+            continue
+        size = {1: 8, 5: 4}.get(kind) or whole()
+        yield key >> 3, raw[at:at + size]
+        at += size
+
+
+def umt5(model: bytes):
+    """The reader of Wan: a SentencePiece model, which lies in the reader's own file. It takes a text as it is, signs it does
+    not know byte by byte. Each text gets the mark for its end."""
+    from tokenizers import AddedToken, Tokenizer, decoders, models, normalizers, processors
+
+    pieces, marks, unknown = [], [], 0
+    for number, value in _fields(model):
+        if number == 1:
+            about = dict(_fields(value))
+            if about.get(3) == 2:
+                unknown = len(pieces)
+            elif about.get(3) == 4:
+                marks.append(about[1].decode("utf-8"))
+            pieces.append((about[1].decode("utf-8"), struct.unpack("<f", about[2])[0]))
+    made = Tokenizer(models.Unigram(pieces, unk_id=unknown, byte_fallback=True))
+    made.add_tokens([AddedToken(mark, normalized=False) for mark in marks])
+    made.normalizer = normalizers.Sequence([normalizers.Prepend("\u2581"), normalizers.Replace(" ", "\u2581")])
+    made.decoder = decoders.Sequence([decoders.ByteFallback(), decoders.Metaspace(prepend_scheme="always", split=False)])
+    made.post_processor = processors.TemplateProcessing(single="$A </s>", special_tokens=[("</s>", made.token_to_id("</s>"))])
+    return made

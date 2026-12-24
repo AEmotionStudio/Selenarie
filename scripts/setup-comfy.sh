@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Set up the private ComfyUI that draws pictures and makes video from words: core nodes only, in its own
+# Set up the private ComfyUI that draws pictures with Qwen-Image 2.1: core nodes only, in its own
 # uv environment. Other ComfyUI folders on this computer are only read, never written.
 # Safe to re-run; finished steps are skipped.
 set -euo pipefail
