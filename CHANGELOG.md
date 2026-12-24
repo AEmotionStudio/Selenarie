@@ -9,13 +9,14 @@ Models marked *non-commercial* are not for commercial use, and mostly neither is
 ### Added
 
 - **A guide** ([docs/guide.md](docs/guide.md)) with the chapters that were in the README, which is now short and shows what Selenarie makes. (`aec6186`)
+- **Your ComfyUI's models are used from wherever it is.** Name its folder under Models on the page, or with `scripts/studio.sh models folder`. The folders in its `extra_model_paths.yaml` count too, and a ComfyUI in a usual place is still found by itself. Selenarie only reads there. (`ad733cb`)
 - **A film** of what Selenarie does, badges, and links to the maker in the README. (`8e6b6f6`)
 
 ### Changed
 
 - **Splats and cut-outs no longer need ComfyUI.** Idol, TripoSplat and BiRefNet now run in Selenarie itself. The same photo and seed give nearly the same splat as before, in about the same time, and a splat asks for 5 GB on the graphics card instead of 7. The small start no longer downloads ComfyUI and takes about 10 GB. Drawing from a description, drawing the other sides of people and movements in words still use a private ComfyUI, which is downloaded with the first of their models. (`8c987b6`)
 - **Selenarie has a Python environment of its own**, apart from ComfyUI's. After an update, press Update under Models once. (`8c987b6`)
-- **Models you already have are found more often:** in ComfyUI's older folder names (`unet`, `clip`), in linked folders and in subfolders. The search runs at every start. (`8c987b6`)
+- **Models you already have are found more often:** in ComfyUI's older folder names (`unet`, `clip`), in linked folders and in subfolders. The search runs at every start, and whenever you open Models. (`8c987b6`)
 - **The README's pictures and film are no longer in the repository** but in the release [assets-v1](https://github.com/AEmotionStudio/Selenarie/releases/tag/assets-v1), which makes the download smaller. (`8e6b6f6`)
 
 ### Fixed
