@@ -13,10 +13,16 @@ Models marked *non-commercial* are not for commercial use, and mostly neither is
 
 ### Changed
 
+- **Splats and cut-outs no longer need ComfyUI.** Idol, TripoSplat and BiRefNet now run in Selenarie itself. The same photo and seed give nearly the same splat as before, in about the same time, and a splat asks for 5 GB on the graphics card instead of 7. The small start no longer downloads ComfyUI and takes about 10 GB. Drawing from a description, drawing the other sides of people and movements in words still use a private ComfyUI, which is downloaded with the first of their models. (`8c987b6`)
+- **Selenarie has a Python environment of its own**, apart from ComfyUI's. After an update, press Update under Models once. (`8c987b6`)
+- **Models you already have are found more often:** in ComfyUI's older folder names (`unet`, `clip`), in linked folders and in subfolders. The search runs at every start. (`8c987b6`)
 - **The README's pictures and film are no longer in the repository** but in the release [assets-v1](https://github.com/AEmotionStudio/Selenarie/releases/tag/assets-v1), which makes the download smaller. (`8e6b6f6`)
 
 ### Fixed
 
+- **Selenarie did not start** after its folder was moved, when only the small start was installed. (`8c987b6`)
+- **A models folder on a disk that is not connected** no longer stops the start without a word; there is a warning now. (`8c987b6`)
+- **A damaged model file is named**, instead of a long error from the program that read it. (`8c987b6`)
 - **A job started in the terminal could wait for ever** after it had finished, when its last message came before the queue was empty. (`e37aa91`)
 - **Places that came out bent or could not be made.** COLMAP begins with two pictures picked partly by chance, and an unlucky pair spoiled the whole place. It now begins again when the pictures fit badly, up to five times, and keeps the best attempt. (`e37aa91`)
 
