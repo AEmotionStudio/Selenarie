@@ -1,9 +1,9 @@
 <script lang="ts">
   import { SvelteSet } from "svelte/reactivity";
-  import { chooseModels, stopDownload, type Download, type Model, type ModelList } from "./api";
+  import { chooseFolder, chooseModels, stopDownload, type Download, type Model, type ModelList } from "./api";
 
   // Which models to use: those for commercial use on one side, the others on the other. Only the others ask for a licence.
-  let { list, download, onsaved, onclose }: { list: ModelList; download: Download | null; onsaved: (d: Download) => void; onclose: () => void } = $props();
+  let { list, download, onlist, onsaved, onclose }: { list: ModelList; download: Download | null; onlist: (l: ModelList) => void; onsaved: (d: Download) => void; onclose: () => void } = $props();
 
   const models = $derived(list.models);
   const byId = $derived(new Map(models.map((m) => [m.id, m])));
@@ -99,6 +99,30 @@
     }
   }
 
+  const comfyui = $derived(list.comfyui);
+  // svelte-ignore state_referenced_locally
+  let folder = $state(list.comfyui.chosen ? (list.comfyui.place ?? "") : "");
+  // svelte-ignore state_referenced_locally
+  let shown = $state(!!list.comfyui.problem);
+  let looking = $state(false);
+  let refused = $state("");
+  let field = $state<HTMLInputElement>();
+
+  async function look(place: string) {
+    looking = true;
+    refused = "";
+    try {
+      const now = await chooseFolder(place);
+      folder = now.comfyui.chosen ? (now.comfyui.place ?? "") : "";
+      onlist(now);
+      if (!place) field?.focus(); // the button that was pressed is gone
+    } catch (error) {
+      refused = error instanceof Error ? error.message : String(error);
+    } finally {
+      looking = false;
+    }
+  }
+
   const open = (dialog: HTMLDialogElement) => dialog.showModal();
 </script>
 
@@ -154,6 +178,30 @@
       <button type="button" class:on={!picked.size} onclick={() => use([])}>None</button>
     </div>
     <p class="terms hint">The small start makes splats from photos. People, heads, places, movement and drawing from words have models of their own below.</p>
+    <details class="comfyui" bind:open={shown}>
+      <summary>Models you already have in ComfyUI <small>{comfyui.files.length ? `${comfyui.files.length} found` : "none found"}</small></summary>
+      <p>Selenarie also uses the model files of your ComfyUI, so they are not downloaded again. It only reads them and changes nothing there. The folders in its <code>extra_model_paths.yaml</code> count too.</p>
+      {#if comfyui.place && !comfyui.fixed}<p>{comfyui.chosen ? "Your choice" : "Found by itself"}: <code>{comfyui.place}</code></p>{/if}
+      {#if comfyui.fixed}
+        <p>Named when Selenarie was started, with MAIN_COMFY_MODELS: <code>{comfyui.place}</code></p>
+      {:else}
+        <form onsubmit={(e) => (e.preventDefault(), look(folder))}>
+          <label for="comfyui-folder">{comfyui.place ? "Use another one" : "The folder of your ComfyUI"}</label>
+          <input id="comfyui-folder" type="text" bind:this={field} bind:value={folder} placeholder="/home/you/ComfyUI" spellcheck="false" autocomplete="off" />
+          <button type="submit" disabled={looking || !folder.trim()}>{looking ? "Looking…" : "Use this folder"}</button>
+          {#if comfyui.chosen}<button type="button" disabled={looking} onclick={() => look("")}>Forget it</button>{/if}
+        </form>
+      {/if}
+      {#if refused}<p class="error" role="alert">{refused}</p>{/if}
+      <div role="status">
+        {#if comfyui.problem}<p class="limits">{comfyui.problem}</p>{/if}
+        {#if comfyui.files.length}
+          <p class="terms">Found in {comfyui.place}: {comfyui.files.join(", ")}.</p>
+        {:else if comfyui.place && !comfyui.problem}
+          <p class="terms">None of the files Selenarie uses are in {comfyui.place}. Other versions of the same models do not count.</p>
+        {/if}
+      </div>
+    </details>
     <div class="sides">
       <section aria-labelledby="models-commercial">
         <h3 id="models-commercial">For commercial use</h3>
@@ -289,6 +337,36 @@
   }
   .hint {
     margin: -0.6rem 0 1rem;
+  }
+  .comfyui {
+    margin: 0 0 1rem;
+    padding: 0.55rem 0.7rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel);
+    font-size: 0.84rem;
+  }
+  .comfyui summary {
+    cursor: pointer;
+  }
+  .comfyui small {
+    margin-left: 0.3rem;
+    color: var(--muted);
+  }
+  .comfyui p,
+  .comfyui form {
+    margin-top: 0.5rem;
+    overflow-wrap: anywhere;
+  }
+  .comfyui form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .comfyui input {
+    flex: 1;
+    min-width: 14rem;
   }
   .sides {
     display: grid;

@@ -14,7 +14,8 @@
 #   needs      other models it works with
 #   files      what must be on disk; spelled as in app/server/src/manifest.rs (`present`)
 #   downloads  what scripts/get-model.py fetches, if `files` are not there yet: `to` is a
-#              ComfyUI model folder, `sha256` the file this studio was tested with
+#              ComfyUI model folder, `sha256` the file this studio was tested with. A file others publish
+#              under a second name has both in `files`, and in OTHER_NAMES in stages/modelfiles.py
 #   run        scripts to run afterwards
 #   env        a Python environment only this model needs, and env_gb its size
 #   peak_gb    disk space it takes while it is set up, where that is more than size_gb
@@ -143,7 +144,7 @@ licence = "DINOv3 License; Apache-2.0"
 url = "https://huggingface.co/facebook/dinov3-vith16plus-pretrain-lvd1689m"
 terms = "conditions"
 note = "Meta's DINOv3 licence allows commercial use, but forbids some uses, such as military ones."
-files = ["comfy:clip_vision/dino_v3_vit_h.safetensors", "comfy:vae/flux2-vae.safetensors"]
+files = ["comfy:clip_vision/dino_v3_vit_h.safetensors | comfy:clip_vision/dino_v3_vit_h_bf16.safetensors", "comfy:vae/flux2-vae.safetensors"]
 downloads = [
   { repo = "VAST-AI/TripoSplat", revision = "56a96e603204ec410c4da60c13ea4fa09a2169a9", file = "clip_vision/dino_v3_vit_h.safetensors", sha256 = "a29ef35101a16966972a0d50732a6f3a608ff7cfffb2afa9bbe9007cb842cc53", to = "clip_vision" },
   { repo = "Comfy-Org/Flux-2-Klein-4B", revision = "5b3abca5c0dc1ecd4eaf3340868d09063fc1c965", file = "split_files/vae/flux2-vae.safetensors", sha256 = "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3", to = "vae" },

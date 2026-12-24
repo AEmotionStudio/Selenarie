@@ -124,6 +124,17 @@ export interface ModelList {
   free_gb: number | null;
   /** What this computer is too small for. */
   computer: string[];
+  /** The user's ComfyUI, whose models are used too. */
+  comfyui: {
+    place: string | null;
+    /** Named by the user, not found by itself. */
+    chosen: boolean;
+    /** Named when Selenarie was started, so it cannot be changed here. */
+    fixed: boolean;
+    problem: string | null;
+    /** The model files in it that Selenarie can use. */
+    files: string[];
+  };
 }
 export interface Download {
   running: boolean;
@@ -275,6 +286,8 @@ const json = (method: string, body: unknown): RequestInit => ({
 export const getModels = () => call<ModelList>("/api/models");
 /** Use these models from now on, and fetch what is missing. `accept`: non-commercial ones whose licence was accepted just now. */
 export const chooseModels = (using: string[], accept: string[]) => call<Download>("/api/models", json("POST", { using, accept }));
+/** Look for model files in this ComfyUI too; with an empty name, in one that is in a usual place. */
+export const chooseFolder = (folder: string) => call<ModelList>("/api/models/folder", json("POST", { folder }));
 export const getDownload = () => call<Download>("/api/models/progress");
 export const stopDownload = () => call<void>("/api/models/stop", { method: "POST" });
 

@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::manifest::{present, Manifest, Requirement};
-use crate::{sysinfo, term};
+use crate::{folders, sysinfo, term};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -388,8 +388,9 @@ pub fn missing_groups(models: &[Model], picked: &[Model]) -> Vec<String> {
     out
 }
 
-/// What the page's Models window shows: every model with its state on this computer.
+/// What the page's Models window shows: every model with its state on this computer. Looks for the user's ComfyUI again.
 pub fn overview(root: &Path, models: &[Model]) -> Result<Value, String> {
+    let theirs = folders::refresh(root).unwrap_or_else(|why| folders::Theirs { problem: Some(why), ..folders::theirs(root) });
     let record = Accepted::read(root)?;
     let answered = record.is_some();
     let accepted = record.unwrap_or_default();
@@ -416,6 +417,7 @@ pub fn overview(root: &Path, models: &[Model]) -> Result<Value, String> {
         "programs_waiting": !scripts.is_empty(),
         "programs_gb": programs_gb(root, &[], &scripts),
         "free_gb": free_gb(root),
+        "comfyui": { "place": theirs.place, "chosen": theirs.chosen, "fixed": theirs.fixed, "problem": theirs.problem, "files": folders::found(&theirs, models) },
         "computer": too_small(&sysinfo::gpus(), sysinfo::memory().map(|m| m.total)),
     }))
 }

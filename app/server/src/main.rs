@@ -2,6 +2,7 @@
 
 mod console;
 mod downloads;
+mod folders;
 mod http;
 mod jobs;
 mod logo;
@@ -135,6 +136,11 @@ enum ModelsCmd {
     Add {
         #[arg(required = true)]
         ids: Vec<String>,
+    },
+    /// Show or choose the ComfyUI whose models are used too. Selenarie only reads there.
+    Folder {
+        /// Your ComfyUI, its models folder or an extra_model_paths.yaml; `auto` to look in the usual places
+        place: Option<String>,
     },
 }
 
@@ -401,6 +407,10 @@ async fn serve(hub: Arc<Hub>, port: u16) -> Result<(), String> {
 
 async fn run(cli: Cli) -> Result<ExitCode, String> {
     let root = find_root(cli.root)?;
+    // Not a reason to stop: jobs that need no models, and the page, work without.
+    if let Err(why) = folders::refresh(&root) {
+        eprintln!("{}", term::yellow(&format!("Model files were not looked for: {why}")));
+    }
     // Listing needs no job queue, so it works while the server is running.
     if matches!(cli.command, Cmd::Stages | Cmd::Presets) {
         let manifests = manifest::load_all(&root)?;
@@ -444,6 +454,7 @@ async fn run(cli: Cli) -> Result<ExitCode, String> {
         let list = models::load(&root)?;
         match action {
             Some(ModelsCmd::List) => models::print_list(&root, &list)?,
+            Some(ModelsCmd::Folder { place }) => folders::show(&root, &list, place.as_deref())?,
             _ if !models::can_ask() => return Err("this asks questions that a person has to answer; run it in a terminal, or use Models in the page".into()),
             Some(ModelsCmd::Add { ids }) => models::add(&root, &list, ids)?,
             None => models::choose(&root, &list)?,

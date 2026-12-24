@@ -552,6 +552,10 @@
   <Models
     list={modelList}
     {download}
+    onlist={(l) => {
+      modelList = l;
+      modelsChanged();
+    }}
     onsaved={(d) => {
       download = d;
       modelsChanged();

@@ -28,9 +28,6 @@ uv pip install --python "$PY" --constraint "$ROOT/scripts/versions/comfy.txt" "t
 uv pip install --python "$PY" --constraint "$ROOT/scripts/versions/comfy.txt" -r "$COMFY/requirements.txt" \
   "torch==$TORCH_VERSION" "torchvision==$TORCHVISION_VERSION" --extra-index-url "$TORCH_INDEX"
 
-say "Model search paths"
-"$ROOT/scripts/model-paths.sh"
-
 say "Check"
 "$PY" -c "import torch; print('torch', torch.__version__, 'cuda', torch.version.cuda, 'gpu', torch.cuda.is_available())"
 "$ROOT/scripts/setup-done.sh" "$0" "$@"

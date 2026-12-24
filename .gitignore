@@ -9,7 +9,6 @@ dist/
 /benchmark/runs/
 /stages/.setup/
 /stages/comfy/ComfyUI/
-/stages/comfy/extra_model_paths.yaml
 /stages/*/vendor/
 /stages/motion/wheels/
 .env

@@ -959,6 +959,7 @@ impl Hub {
             if from.is_some() && !self.manifests[start].serves(&job.kind) {
                 return Err(format!("{} is no step of this job", self.manifests[start].title));
             }
+            let _ = crate::folders::refresh(&self.root); // Another studio command may have written the list with other settings, or a disk may be back.
             let shelf = Shelf::open(&self.root, &self.models);
             for m in self.manifests[start..].iter().filter(|m| runs_in(&job, m)) {
                 let given = job.params.get(&m.name).and_then(Value::as_object).cloned().unwrap_or_default();
@@ -1632,6 +1633,7 @@ impl Hub {
         // "auto" becomes the model that will be used, so the stage's params.json says which one it was.
         if self.get(id).is_some_and(|j| runs_in(&j, m))
             && let Some(given) = params.as_object() {
+                let _ = crate::folders::refresh(&self.root);
                 match Shelf::open(&self.root, &self.models).resolve(m, given) {
                     Ok(resolved) => params = Value::Object(resolved),
                     Err(why) => return fail(self, why),

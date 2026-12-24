@@ -23,12 +23,12 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+from modelfiles import KINDS, places
 from stagelib import Stage
 
 STAGE_DIR = Path(__file__).resolve().parent / "comfy"
 COMFY_DIR = STAGE_DIR / "ComfyUI"
 PYTHON = STAGE_DIR / ".venv" / "bin" / "python"  # ComfyUI has an environment of its own
-MODEL_PATHS = STAGE_DIR / "extra_model_paths.yaml"
 
 
 def free_port() -> int:
@@ -59,9 +59,8 @@ class Comfy:
     """A private ComfyUI server with its own input, output, temp and user folders under ``work``."""
 
     def __init__(self, stage: Stage, work: Path, log_path: Path, python: str | None = None,
-                 model_paths: Path | None = None, extra_args: list[str] | None = None) -> None:
+                 extra_args: list[str] | None = None) -> None:
         """``python`` runs it instead of its own environment;
-        ``model_paths`` replaces the project's model paths file, for a caller that adds folders to it;
         ``extra_args`` are further ComfyUI options."""
         if not (COMFY_DIR / "main.py").is_file() or not (python or PYTHON.exists()):
             raise SystemExit(f"{stage.name}: ComfyUI is not installed; run scripts/setup-comfy.sh")
@@ -71,12 +70,15 @@ class Comfy:
         self.dirs = {name: work / name for name in ("input", "output", "temp", "user")}
         for d in self.dirs.values():
             d.mkdir(parents=True, exist_ok=True)
+        # Where modelfiles finds a file, ComfyUI has to look too, in the same order. It wants YAML, which JSON is.
+        model_paths = work / "model_paths.yaml"
+        model_paths.write_text(json.dumps({"selenarie": {kind: "\n".join(map(str, places(kind))) for kind in KINDS}}, ensure_ascii=False), encoding="utf-8")
         self.log = open(log_path, "wb")
         self.process = subprocess.Popen(
             [
                 str(python or PYTHON), str(COMFY_DIR / "main.py"),
                 "--listen", "127.0.0.1", "--port", str(self.port), "--disable-auto-launch",
-                "--extra-model-paths-config", str(model_paths or MODEL_PATHS),
+                "--extra-model-paths-config", str(model_paths),
                 "--input-directory", str(self.dirs["input"]),
                 "--output-directory", str(self.dirs["output"]),
                 "--temp-directory", str(self.dirs["temp"]),

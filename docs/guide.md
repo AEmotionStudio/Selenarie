@@ -200,6 +200,21 @@ The small start takes about 10 GB: 6 GB of programs and 4 GB of models. Everythi
 | – scenes that move | 4 GB | 11 GB |
 | – people just as filmed | 13 GB, and 14 GB for GEM-X, which finds the movement (8 GB if you already move people by words) | 28 GB |
 
+## Models you already have in ComfyUI
+
+Selenarie also uses the model files of your ComfyUI, so that they are not downloaded again. It only reads them and changes nothing there. It does not use your ComfyUI itself.
+
+- A ComfyUI in `~/ComfyUI`, `~/comfy/ComfyUI` or `~/Documents/ComfyUI` is found by itself. If yours is somewhere else, open **Models** on the page, then *Models you already have in ComfyUI*, and type its folder. Its `models` folder works too.
+- The folders in the `extra_model_paths.yaml` in your ComfyUI count as well. If you start ComfyUI with such a file from another place, give that file instead; then only the folders in it are used.
+- A file counts when it has the name its publisher gave it and is in the right kind of folder, such as `diffusion_models` or `vae`; up to four folders deeper is fine. Other versions of the same model, such as a GGUF, do not count.
+- Selenarie looks again at every start and whenever you open **Models**. If you delete a file from ComfyUI that Selenarie used, it shows as missing there, and you can download it.
+
+```sh
+scripts/studio.sh models folder                        # which ComfyUI is used, and what was found in it
+scripts/studio.sh models folder /data/ComfyUI          # use this one
+scripts/studio.sh models folder auto                   # look in the usual places again
+```
+
 ## Memory, disk and waiting
 
 When another program is using the graphics card or the memory, a job waits until there is room, for up to 12 hours, and the jobs behind it wait too. Nothing begins with less than 4 GB free on the disk. Each step may use up to 20 GB of memory, and always leaves 3 GB to your other programs.
@@ -209,5 +224,6 @@ When another program is using the graphics card or the memory, a job waits until
 | `STUDIO_WAIT_MINUTES` | how long a job waits for the graphics card and the memory |
 | `STUDIO_MIN_FREE_DISK_GB` | how much disk space has to be free |
 | `STUDIO_MEM_MAX` | the most memory for one step, such as `12G` |
+| `MAIN_COMFY_MODELS` | the ComfyUI whose models are used too; it goes before the one chosen on the page |
 
 Set them in front of the command: `STUDIO_MEM_MAX=12G scripts/studio.sh`.

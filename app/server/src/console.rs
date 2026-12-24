@@ -278,6 +278,7 @@ pub async fn banner(hub: &Hub, port: u16, url: &str) {
     if !hub.unreadable.is_empty() {
         warnings.push(format!("the record of {} could not be read, so the page does not show it; its files are still in jobs/", hub.unreadable.join(", ")));
     }
+    warnings.extend(crate::folders::theirs(&hub.root).problem.map(|why| format!("your ComfyUI: {why}")));
     warnings.extend(crate::models::setup_notice(&hub.root, &hub.models));
     let gpus = tokio::task::spawn_blocking(sysinfo::gpus).await.unwrap_or_default();
     if gpus.is_empty() {

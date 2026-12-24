@@ -108,7 +108,7 @@ cd Selenarie
 scripts/studio.sh         # builds the page and the server, and prints the link to open
 ```
 
-When a program is missing, it says which. Open the link: the page works only on this computer, not from others on your network. The first time, it asks which models you want. **Small start** is already ticked; it is enough for splats from photos and has no licence to accept. Press **Save and download**, wait, then drop in a photo. Descriptions, people, heads, places and movement need more models, which you can add at any time under **Models**. To stop Selenarie, press Ctrl-C in the terminal.
+When a program is missing, it says which. Open the link: the page works only on this computer, not from others on your network. The first time, it asks which models you want. **Small start** is already ticked; it is enough for splats from photos and has no licence to accept. Press **Save and download**, wait, then drop in a photo. Descriptions, people, heads, places and movement need more models, which you can add at any time under **Models**. Do you use ComfyUI? Selenarie also uses the model files you have there; see [the guide](docs/guide.md#models-you-already-have-in-comfyui). To stop Selenarie, press Ctrl-C in the terminal.
 
 Or stay in the terminal:
 

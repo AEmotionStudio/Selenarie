@@ -19,9 +19,6 @@ say "Python environment"
 grep '^torch==\|^torchvision==' "$VERSIONS" | uv pip install --python "$PY" --constraint "$VERSIONS" -r - --index-url "$TORCH_INDEX"
 uv pip install --python "$PY" -r "$VERSIONS" --extra-index-url "$TORCH_INDEX"
 
-say "Model search paths"
-"$ROOT/scripts/model-paths.sh"
-
 say "Check"
 "$PY" -c "import torch, torchvision, transformers, cv2, av, scipy; print('torch', torch.__version__, 'cuda', torch.version.cuda, 'gpu', torch.cuda.is_available())"
 "$ROOT/scripts/setup-done.sh" "$0" "$@"

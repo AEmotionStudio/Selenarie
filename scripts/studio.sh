@@ -28,8 +28,8 @@ if [ ${#missing[@]} -gt 0 ]; then
   exit 1
 fi
 
-# Where the models are: this folder may have been moved, or a ComfyUI may be new.
-scripts/model-paths.sh >&2 || echo "Selenarie starts without looking for the models again; what needs them will not run." >&2
+# This folder may be somewhere else now.
+scripts/moved.sh >&2 || echo "Some links to the models still lead to where this folder was; what needs them will not run." >&2
 
 if [ ! -f app/ui/dist/index.html ] || [ ! -f app/ui/dist/player.js ] || [ -n "$(find app/ui/src app/ui/index.html -newer app/ui/dist/index.html -print -quit)" ]; then
   if [ -t 2 ] && [ -z "${NO_COLOR:-}" ]; then printf '\033[1;36m━━\033[0m Building the page…\n' >&2; else echo "Building the page…" >&2; fi

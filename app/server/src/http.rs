@@ -28,7 +28,7 @@ use tokio_util::io::ReaderStream;
 use crate::jobs::{self, Hub, Job, Upload};
 use crate::manifest::is_safe_relative;
 use crate::models::{self, Shelf};
-use crate::downloads;
+use crate::{downloads, folders};
 
 pub struct App {
     pub hub: Arc<Hub>,
@@ -50,6 +50,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/stages", get(stages))
         .route("/api/presets", get(presets))
         .route("/api/models", get(list_models).post(choose_models))
+        .route("/api/models/folder", post(choose_folder))
         .route("/api/models/progress", get(download_progress))
         .route("/api/models/stop", post(stop_download))
         .route("/api/events", get(events))
@@ -180,6 +181,22 @@ async fn choose_models(State(app): Shared, Json(body): Json<Choice>) -> Result<J
     models::save_choice(&app.hub.root, &app.hub.models, &body.using, &body.accept).map_err(bad)?;
     downloads::start(&app.hub);
     Ok(Json(json!(app.hub.downloads.state())))
+}
+
+#[derive(Deserialize)]
+struct Folder {
+    /// Empty to look for a ComfyUI in the usual places.
+    folder: String,
+}
+
+/// Look for model files in this ComfyUI from now on. Answers with the list of models, more of which may now be there.
+async fn choose_folder(State(app): Shared, Json(body): Json<Folder>) -> Result<Json<Value>, ApiError> {
+    let hub = app.hub.clone();
+    let list = tokio::task::spawn_blocking(move || {
+        folders::choose(&hub.root, &body.folder)?;
+        models::overview(&hub.root, &hub.models)
+    });
+    list.await.map_err(|e| bad(e.to_string()))?.map(Json).map_err(bad)
 }
 
 async fn download_progress(State(app): Shared) -> Json<Value> {

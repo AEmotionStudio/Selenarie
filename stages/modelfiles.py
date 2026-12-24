@@ -1,7 +1,7 @@
 """Where the model files are.
 
 Selenarie keeps its models the way ComfyUI does, in a folder for each kind, and also uses those of a ComfyUI on this
-computer, which are only read. scripts/model-paths.sh writes the list of places to look in. `find_file` in
+computer, which are only read. The server writes the list of those (app/server/src/folders.rs). `present` in
 app/server/src/manifest.rs searches the same way, so that the page and the steps agree on what is there.
 """
 
@@ -13,14 +13,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 LIST = ROOT / "models" / "folders.txt"
 OWN = ROOT / "models" / "comfy"
-OLD_NAMES = {"diffusion_models": "unet", "text_encoders": "clip"}  # what ComfyUI called them before
+KINDS = ("diffusion_models", "text_encoders", "vae", "loras", "clip_vision", "background_removal", "sharp")
+# The same file under the name another publisher gave it (compared by its sha256). stages/models.toml names both.
+OTHER_NAMES = {"dino_v3_vit_h.safetensors": ("dino_v3_vit_h_bf16.safetensors",)}
 DEPTH = 4  # folders below the one of its kind
 
 
-def bases() -> list[Path]:
-    """The folders that hold a folder for each kind of model. Ours comes first."""
-    listed = [Path(line) for line in LIST.read_text().splitlines() if line.startswith("/")] if LIST.is_file() else []
-    return listed or [OWN]
+def places(kind: str) -> list[Path]:
+    """The folders to search for a kind of model. Ours comes first."""
+    lines = LIST.read_text(encoding="utf-8").split("\n") if LIST.is_file() else []
+    return [OWN / kind, *(Path(line.removeprefix(f"{kind}: ")) for line in lines if line.startswith(f"{kind}: "))]
 
 
 def _look(folder: Path, name: str) -> Path | None:
@@ -35,10 +37,10 @@ def _look(folder: Path, name: str) -> Path | None:
 
 
 def _found(kind: str, name: str) -> tuple[Path, Path] | None:
-    for base in bases():
-        for folder in filter(None, (kind, OLD_NAMES.get(kind))):
-            if path := _look(base / folder, name):
-                return path, path.relative_to(base / folder)
+    for known_as in (name, *OTHER_NAMES.get(name, ())):
+        for folder in places(kind):
+            if path := _look(folder, known_as):
+                return path, path.relative_to(folder)
     return None
 
 
