@@ -39,6 +39,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## In the documentation
+
+`docs/img/place.jpg` is made from the video [Easton Lodge Walled Kitchen Garden box hedge path walk](https://commons.wikimedia.org/wiki/File:Easton_Lodge_Walled_Kitchen_Garden_box_hedge_path_walk_Little_Easton_Essex,_England.webm) by Acabashi, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The picture shows one frame of it, and views of a splat and a point cloud made from it. It is under the same licence, not under the GPL.
+
+`docs/img/moving.webp` shows splats made with LHM++ (which uses SMPL-X and FLAME) and ActionMeshV2. It is for non-commercial use only, and not under the GPL.
+
 ## Built into the server
 
 The Rust crates named in `app/server/Cargo.lock`, under MIT, Apache-2.0, BSD and similar permissive licences. Whoever passes on a built copy has to include their notices with it.
