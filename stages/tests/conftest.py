@@ -1,4 +1,5 @@
 import importlib.util
+import math
 import sys
 from pathlib import Path
 
@@ -32,3 +33,21 @@ def make_splat(points, opacity=0.9) -> splatlib.Splat:
 
 
 needs_converter = pytest.mark.skipif(not splatlib.CONVERTER.exists(), reason="scripts/setup-tools.sh was not run")
+
+
+def made_up(network):
+    """Fills a network with the same numbers for the same names, on every computer."""
+    import torch
+
+    out = {}
+    for i, (name, value) in enumerate(sorted(network.state_dict().items())):
+        wave = torch.sin(torch.arange(value.numel(), dtype=torch.float64) * (1.7 + i * 0.01) + i).float().reshape(value.shape)
+        out[name] = wave + (not name.endswith("bias")) if value.dim() == 1 else wave * (3.5 / math.sqrt(value.shape[-1]))
+    network.load_state_dict(out)
+    return network
+
+
+def wave(*shape, k):
+    import torch
+
+    return torch.sin(torch.arange(math.prod(shape)) * k).reshape(shape)

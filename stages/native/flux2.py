@@ -16,7 +16,6 @@ from __future__ import annotations
 import math
 import re
 from functools import partial
-from pathlib import Path
 
 import torch
 import torch.nn.functional as F
@@ -107,29 +106,6 @@ class Reader(nn.Module):
         return torch.cat(thoughts, dim=-1)
 
 
-def tokenizer(merges: Path):
-    """Text to Qwen's numbers. Its list of words follows from the list of what is joined to what: the 256 bytes, every
-    joined pair in its order, and then the marks."""
-    from tokenizers import AddedToken, Regex, Tokenizer, decoders, models, normalizers, pre_tokenizers
-
-    pairs = [tuple(line.split(" ")) for line in merges.read_text(encoding="utf-8").split("\n") if line and not line.startswith("#version")]
-    shown = [*range(33, 127), *range(161, 173), *range(174, 256)]  # bytes that stand for themselves; the others get a sign from 256 on
-    signs = [chr(b) for b in shown] + [chr(256 + i) for i in range(256 - len(shown))]
-    words = {word: i for i, word in enumerate([*signs, *("".join(pair) for pair in pairs)])}
-    made = Tokenizer(models.BPE(vocab=words, merges=pairs))
-    made.normalizer = normalizers.NFC()
-    pattern = r"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+"
-    made.pre_tokenizer = pre_tokenizers.Sequence([pre_tokenizers.Split(Regex(pattern), "isolated"),
-                                                  pre_tokenizers.ByteLevel(add_prefix_space=False, use_regex=False)])
-    made.decoder = decoders.ByteLevel()
-    marks = ["<|endoftext|>", "<|im_start|>", "<|im_end|>", "<|object_ref_start|>", "<|object_ref_end|>", "<|box_start|>", "<|box_end|>",
-             "<|quad_start|>", "<|quad_end|>", "<|vision_start|>", "<|vision_end|>", "<|vision_pad|>", "<|image_pad|>", "<|video_pad|>",
-             "<tool_call>", "</tool_call>", "<|fim_prefix|>", "<|fim_middle|>", "<|fim_suffix|>", "<|fim_pad|>", "<|repo_name|>",
-             "<|file_sep|>", "<tool_response>", "</tool_response>", "<think>", "</think>"]
-    made.add_tokens([AddedToken(mark, normalized=False, special=mark.startswith("<|")) for mark in marks])
-    return made
-
-
 # --- The one that draws ----------------------------------------------------------------------------------------------
 
 
@@ -169,9 +145,9 @@ def moved(x, shift, scale):
     return F.layer_norm(x, x.shape[-1:], eps=1e-6) * (1 + scale) + shift
 
 
-def places(ids: torch.Tensor) -> torch.Tensor:
+def places(ids: torch.Tensor, theta: float = THETA) -> torch.Tensor:
     """How far the numbers of a head turn for tokens at these places (tokens x 4), as cosines and sines."""
-    speed = 1.0 / THETA ** torch.linspace(0, (AXES - 2) / AXES, AXES // 2, dtype=torch.float64, device=ids.device)
+    speed = 1.0 / theta ** torch.linspace(0, (AXES - 2) / AXES, AXES // 2, dtype=torch.float64, device=ids.device)
     turn = (ids.double()[..., None] * speed).flatten(1)
     return torch.stack([turn.cos(), turn.sin()]).float()
 
@@ -236,15 +212,20 @@ class LastLayer(nn.Module):
         return self.linear(moved(x, *self.adaLN_modulation(vec)[:, None].chunk(2, dim=-1)))
 
 
+def level_waves(level: float, device) -> torch.Tensor:
+    """How much noise there is, as 256 numbers: waves of 128 lengths."""
+    speed = torch.exp(-math.log(10000) * torch.arange(128, dtype=torch.float32, device=device) / 128)
+    turn = 1000.0 * level * speed
+    return torch.cat([turn.cos(), turn.sin()])[None]
+
+
 class TimeIn(nn.Module):
     def __init__(self):
         super().__init__()
         self.in_layer, self.out_layer = linear(256, WIDTH), linear(WIDTH, WIDTH)
 
     def forward(self, level: float, like: torch.Tensor):
-        speed = torch.exp(-math.log(10000) * torch.arange(128, dtype=torch.float32, device=like.device) / 128)
-        turn = 1000.0 * level * speed
-        return self.out_layer(F.silu(self.in_layer(torch.cat([turn.cos(), turn.sin()])[None].to(like.dtype))))
+        return self.out_layer(F.silu(self.in_layer(level_waves(level, like.device).to(like.dtype))))
 
 
 class Klein(nn.Module):

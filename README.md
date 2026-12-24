@@ -77,18 +77,18 @@ You can also open a splat you already have (PLY, SPZ, SOG, SPLAT or KSPLAT) to c
 ## What you need
 
 - **Linux**, 64-bit, as new as Ubuntu 22.04 or newer. It does not run on Windows or macOS.
-- **An NVIDIA graphics card**, with NVIDIA's driver 580 or newer. AMD and Intel cards do not work. It was built and tested on an RTX 4070 with 12 GB; making a splat from a photo needs about 5 GB free, and drawing with FLUX.2 klein 4B about 6.5 GB at the usual picture size; the other models that draw need about 9.5 GB.
+- **An NVIDIA graphics card**, with NVIDIA's driver 580 or newer. AMD and Intel cards do not work. It was built and tested on an RTX 4070 with 12 GB; making a splat from a photo needs about 5 GB free, and drawing with FLUX.2 klein 4B about 6.5 GB at the usual picture size, with MOSS-Image about 7 GB and with Qwen-Image 2.1 about 9.5 GB.
 
   | Card | What works |
   |---|---|
   | RTX 40 with 12 GB or more | Everything; tested on an RTX 4070 |
   | RTX 20 and 30 with 12 GB or more | Meant to work, not tried yet |
-  | Any of these with 8 GB | Not tried yet. Splats from photos, and drawing with FLUX.2 klein 4B, should work when little else uses the card. The other models that draw, people, making objects move and scenes that move need more and will stop. Places from many photos, and heads from one to three, should fit |
+  | Any of these with 8 GB | Not tried yet. Splats from photos, and drawing with FLUX.2 klein 4B or MOSS-Image, should work when little else uses the card. Qwen-Image 2.1, people, making objects move and scenes that move need more and will stop. Places from many photos, and heads from one to three, should fit |
   | 6 GB or less, so every GTX 16 | Most jobs will stop |
   | RTX 50 | Not tried yet. LHM++ (people), UIKA (heads), SAM 3D Objects and ReconViaGen (several photos of one object) cannot run, because their programs are older than the card; the page marks them |
   | GTX 10 and older | Nothing |
 
-- **Memory:** 32 GB is advised. 16 GB should be enough for photos and for drawing with FLUX.2 klein 4B; the other models that draw need more.
+- **Memory:** 32 GB is advised. 16 GB should be enough for photos and for drawing with FLUX.2 klein 4B or MOSS-Image; Qwen-Image 2.1 needs more.
 - **Disk space:** about 10 GB for the small start, which makes splats from photos. Each further thing takes between 6 and 57 GB; see [the list](docs/guide.md#disk-space).
 - **These programs:**
 

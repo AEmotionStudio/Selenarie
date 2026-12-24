@@ -1,16 +1,15 @@
 """FLUX.2 klein as Selenarie runs it, with small networks and made-up numbers: the real ones need a graphics card."""
 
 import json
-import math
 
 import pytest
-from conftest import load
+from conftest import load, made_up, wave
 from PIL import Image
 
 import kleinlib
 
 torch = pytest.importorskip("torch")
-from native import flux2, packed, triposplat  # noqa: E402
+from native import flux2, packed, triposplat, words  # noqa: E402
 
 
 def test_the_steps_are_comfyuis():
@@ -84,26 +83,12 @@ def test_a_file_that_does_not_fit_is_named(tmp_path):
 
 def test_words_become_qwens_tokens():
     pytest.importorskip("tokenizers")
-    cut = flux2.tokenizer(kleinlib.MERGES)
+    cut = words.qwen3()
     # Made with transformers' Qwen2Tokenizer and ComfyUI's files, which agreed on 3010 texts.
     assert cut.get_vocab_size() == 151669 and cut.token_to_id("<|endoftext|>") == kleinlib.FILL
     assert cut.encode(kleinlib.ASKED.format("a red fox, 42")).ids == [151644, 872, 198, 64, 2518, 38835, 11, 220, 19, 17, 151645, 198, 151644, 77091, 198, 151667, 271, 151668, 271]
     for text in ("Ein Mädchen läuft", "狐狸 🦊", " two  spaces\n"):
         assert cut.decode(cut.encode(text).ids) == text
-
-
-def made_up(network):
-    """The same numbers for the same names, on every computer."""
-    out = {}
-    for i, (name, value) in enumerate(sorted(network.state_dict().items())):
-        wave = torch.sin(torch.arange(value.numel(), dtype=torch.float64) * (1.7 + i * 0.01) + i).float().reshape(value.shape)
-        out[name] = wave + 1 if value.dim() == 1 else wave * (3.5 / math.sqrt(value.shape[-1]))
-    network.load_state_dict(out)
-    return network
-
-
-def wave(*shape, k):
-    return torch.sin(torch.arange(math.prod(shape)) * k).reshape(shape)
 
 
 def test_the_networks_are_comfyuis(monkeypatch):
@@ -176,7 +161,7 @@ class Fake:
 @pytest.fixture
 def fake(monkeypatch):
     monkeypatch.setattr(kleinlib, "Klein", Fake)
-    monkeypatch.setattr(kleinlib, "files", lambda _: {"unet": kleinlib.MERGES})
+    monkeypatch.setattr(kleinlib, "files", lambda _: {"unet": words.ASSETS / "qwen_merges.txt"})
     monkeypatch.setenv("STUDIO_MIN_FREE_GPU_MIB", "0")
     return Fake
 

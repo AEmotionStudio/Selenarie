@@ -85,7 +85,6 @@ url = "https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT"
 terms = "open"
 sets = ["commercial"]
 files = [
-  "stages/comfy/ComfyUI/main.py",
   "comfy:diffusion_models/moss_image_sft_int8_convrot.safetensors",
   "comfy:text_encoders/qwen3.5_9b_int8_convrot.safetensors",
   "comfy:vae/flux2-vae.safetensors",
@@ -95,9 +94,6 @@ downloads = [
   { repo = "Comfy-Org/MOSS-Image", revision = "2929efe3cdd506c0a430bcfca70a9a8d805cc095", file = "text_encoders/qwen3.5_9b_int8_convrot.safetensors", sha256 = "32e3787472f708fa5f83624acbf5ef23f7fc89c439e05065ea57cfe5a97f025a", to = "text_encoders" },
   { repo = "Comfy-Org/MOSS-Image", revision = "2929efe3cdd506c0a430bcfca70a9a8d805cc095", file = "vae/flux2-vae.safetensors", sha256 = "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3", to = "vae" },
 ]
-run = ["scripts/setup-comfy.sh"]
-env = "stages/comfy/.venv"
-env_gb = 7.1
 
 [[model]]
 id = "ben3"

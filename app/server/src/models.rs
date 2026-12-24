@@ -611,12 +611,12 @@ fn too_small(gpus: &[sysinfo::Gpu], memory: Option<u64>) -> Vec<String> {
     let mut out = Vec::new();
     match gpus.first() {
         None => out.push("No NVIDIA graphics card was found (nvidia-smi did not answer). Every model needs one.".into()),
-        // A splat asks for 5000 MiB free, a picture drawn by FLUX.2 klein for 6500, by the others for 9500 (the stages' own checks).
+        // A splat asks for 5000 MiB free, a picture drawn by FLUX.2 klein for 6500, by MOSS-Image for 6850, by Qwen-Image for 9500 (the stages' own checks).
         Some(g) if g.total_mib < 11_000 => out.push(format!(
             "The {} has {:.0} GB of graphics memory; Selenarie was only tried with 12 GB. {}",
             g.name,
             g.total_mib as f64 / 1024.0,
-            if g.total_mib < 6_500 { "On this card most jobs will stop." } else { "Splats from photos need about 5 GB free, and drawing with FLUX.2 klein 4B about 6.5 GB. The other models that draw need about 9.5 GB and will stop." }
+            if g.total_mib < 6_500 { "On this card most jobs will stop." } else { "Splats from photos need about 5 GB free, and drawing with FLUX.2 klein 4B about 6.5 GB, with MOSS-Image about 7 GB. Qwen-Image 2.1 needs about 9.5 GB and will stop." }
         )),
         _ => {}
     }

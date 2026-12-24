@@ -1,4 +1,4 @@
-"""Concept stage: a description -> a picture (FLUX.2 klein 4B, or Qwen-Image 2.1 and MOSS-Image on the project's ComfyUI).
+"""Concept stage: a description -> a picture (FLUX.2 klein 4B or MOSS-Image, or Qwen-Image 2.1 on the project's ComfyUI).
 
 The splat models take only a picture. A job started from words gets its picture here,
 and every later stage treats it like a photo.
@@ -15,8 +15,8 @@ from pathlib import Path
 STAGE_DIR = Path(__file__).resolve().parent
 
 sys.path.insert(0, str(STAGE_DIR.parent))
-import drawlib  # noqa: E402
 import kleinlib  # noqa: E402
+import mosslib  # noqa: E402
 from comfylib import Comfy, newest  # noqa: E402
 from modelfiles import find_model, need_model  # noqa: E402
 from stagelib import Stage  # noqa: E402
@@ -34,6 +34,8 @@ FRAMING = ("Shown as one whole object, centred and fully in frame, seen from the
            "background, in soft even light with no cast shadows. No text, no other objects.")
 POSE = ("The character stands upright in a neutral pose, legs straight and slightly apart, feet flat on the "
         "ground, both arms held out to the sides, well away from the body. Anything it carries is in its hand, clear of the body.")
+# Those that need no ComfyUI, and how much of the time passes before they draw.
+NATIVE = {"flux-klein-4b": (kleinlib, "Klein", 0.7), "moss-image": (mosslib, "Moss", 0.2)}
 LABELS = {
     "unet": "Loading the drawing model",
     "clip": "Loading the text encoder",
@@ -82,11 +84,12 @@ def build_workflow(p: dict, prompt: str, models: dict[str, str]) -> dict:
     return g
 
 
-def with_klein(stage: Stage, prompt: str, out_path: Path) -> dict[str, str]:
-    """Draws the picture without ComfyUI. Returns the names of the model's files."""
+def without_comfyui(stage: Stage, choice: str, prompt: str, out_path: Path) -> dict[str, str]:
+    """Draws the picture with a model that Selenarie runs itself. Returns the names of the model's files."""
     p = stage.params
-    files = kleinlib.files("concept")
-    stage.require_free_gpu("start", kleinlib.needs(int(p["resolution"])))
+    lib, painter, before = NATIVE[choice]
+    files = lib.files("concept")
+    stage.require_free_gpu("start", lib.needs(int(p["resolution"])))
     end = time.monotonic() + 60 * int(p["timeout_minutes"])
 
     def report(word: str, share: float) -> None:
@@ -94,9 +97,9 @@ def with_klein(stage: Stage, prompt: str, out_path: Path) -> dict[str, str]:
             raise SystemExit(f"concept: gave up after {p['timeout_minutes']} minutes")
         stage.progress("work", round(share, 3), word)
 
-    klein = kleinlib.Klein("concept", [prompt], files, lambda word, share: report(word, 0.7 * share))
-    klein(prompt, int(p["seed"]), int(p["resolution"]), report=lambda word, share: report(f"Drawing the picture{word and ': ' + word}", 0.7 + 0.3 * share),
-          last=True).save(out_path)
+    draw = getattr(lib, painter)("concept", [prompt], files, lambda word, share: report(word, before * share))
+    draw(prompt, int(p["seed"]), int(p["resolution"]), last=True, report=lambda word, share: report(
+        f"Drawing the picture{word and ': ' + word}", before + (1 - before) * share)).save(out_path)
     return {key: path.name for key, path in files.items()}
 
 
@@ -113,24 +116,20 @@ def main() -> None:
     prompt = full_prompt(p)
     choice = stage.model_choice("model")
     out_path = stage.out_dir / "image.png"
-    if choice == "flux-klein-4b":
+    if choice in NATIVE:
         stage.log(f"prompt: {prompt}")
-        models = with_klein(stage, prompt, out_path)
+        models = without_comfyui(stage, choice, prompt, out_path)
         stage.finish({"image": stage.relative(out_path)}, {"prompt": prompt, "seed": int(p["seed"]), "model": choice, "models": models})
         return
-    if choice == "moss-image":
-        models = drawlib.moss_models("concept")
-        workflow = drawlib.moss_workflow(models, prompt, int(p["seed"]), int(p["resolution"]), "concept")
+    models = {"clip": need_model("concept", "text_encoders", TEXT_ENCODER, SOURCE),
+              "vae": need_model("concept", "vae", VAE, SOURCE)}
+    turbo = find_model("diffusion_models", TURBO_UNET)
+    if turbo:
+        models["unet"] = turbo
     else:
-        models = {"clip": need_model("concept", "text_encoders", TEXT_ENCODER, SOURCE),
-                  "vae": need_model("concept", "vae", VAE, SOURCE)}
-        turbo = find_model("diffusion_models", TURBO_UNET)
-        if turbo:
-            models["unet"] = turbo
-        else:
-            models["unet"] = need_model("concept", "diffusion_models", BASE_UNET, SOURCE)
-            models["lora"] = need_model("concept", "loras", TURBO_LORA, SOURCE)
-        workflow = build_workflow(p, prompt, models)
+        models["unet"] = need_model("concept", "diffusion_models", BASE_UNET, SOURCE)
+        models["lora"] = need_model("concept", "loras", TURBO_LORA, SOURCE)
+    workflow = build_workflow(p, prompt, models)
     stage.log(f"models: {models}")
     stage.log(f"prompt: {prompt}")
     stage.require_free_gpu("start")
