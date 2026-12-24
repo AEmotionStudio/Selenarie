@@ -52,9 +52,10 @@
   const used = $derived([...new Map(stages.flatMap((m) => (job.stages[m.name]?.status === "done" ? (job.stages[m.name].models ?? []) : [])).map((x) => [x.id, x])).values()]);
   const limited = $derived(used.filter((x) => x.terms === (used.some((y) => y.terms === "noncommercial") ? "noncommercial" : "conditions")));
   let confirmDelete = $state(false);
+  let confirmSlim = $state(false);
   let renaming = $state(false);
   let newName = $state("");
-  // The version from before the last rerun can go without a loss, and large files of a movement can be made again.
+  // Large files of a movement can be made again. The version from before the last rerun cannot: that one is asked about.
   const bulky = $derived(bulkyOf(job, stages));
   const canSlim = $derived(!active && job.status !== "review" && (!!job.previous || bulky.length > 0));
 
@@ -73,6 +74,20 @@
     } catch (error) {
       refused = error instanceof Error ? error.message : String(error);
     }
+  }
+
+  // The question is about the version there is now; it goes when a rerun starts or that version does.
+  const old = $derived(canSlim && job.previous ? job.stages[job.previous.from]?.started ?? 0 : null);
+  $effect(() => {
+    void old;
+    return () => (confirmSlim = false);
+  });
+  function slim() {
+    confirmSlim = false;
+    return attempt(async () => {
+      await slimJob(job.id);
+      onchange?.();
+    });
   }
 
   function rerun(from: string, newSeed: boolean) {
@@ -210,6 +225,8 @@
     </div>
   {/if}
 
+  {#if job.held}<p class="doubt" role="status">{job.held}</p>{/if}
+  {#if job.unsaved}<p class="error" role="alert">The last change to this job could not be saved ({job.unsaved}). It will be forgotten when Selenarie stops, unless a later save works.</p>{/if}
   {#if refused && !editing}<p class="error" role="alert">{refused}</p>{/if}
   {#if !active && job.status !== "review" && job.status !== "pending"}
     {#if editing}
@@ -245,19 +262,25 @@
 
   <div class="actions">
     {#if bytes != null}<span class="size">{formatBytes(bytes)}</span>{/if}
-    {#if !renaming && !confirmDelete}
+    {#if !renaming && !confirmDelete && !confirmSlim}
       <button type="button" class="link" onclick={() => { newName = job.name; renaming = true; }}>Rename</button>
     {/if}
-    {#if canSlim && !confirmDelete}
+    {#if canSlim && confirmSlim}
+      <span>Delete the version from before the last rerun{bulky.length ? ", and large files that can be made again" : ""}?</span>
+      <button type="button" class="danger" onclick={slim}>Delete</button>
+      <button type="button" onclick={() => (confirmSlim = false)}>Keep</button>
+    {:else if canSlim && !confirmDelete}
       <button
         type="button"
         class="link"
         title={bulky.length ? `Deletes ${job.previous ? "the version from before the last rerun, and " : ""}large files that can be made again: ${bulky.join(", ")}.` : "Deletes the version from before the last rerun. The one you see stays."}
-        onclick={() => attempt(async () => { await slimJob(job.id); onchange?.(); })}>Free space</button
+        onclick={() => (job.previous ? (confirmSlim = true) : slim())}>Free space</button
       >
     {/if}
     {#if active}
       <button type="button" onclick={() => attempt(() => cancelJob(job.id))}>Cancel</button>
+    {:else if confirmSlim && canSlim}
+      <!-- one question at a time -->
     {:else if confirmDelete}
       <span>Delete this job and its files?</span>
       <button type="button" class="danger" onclick={() => attempt(async () => { await deleteJob(job.id); onchange?.(); })}>Delete</button>

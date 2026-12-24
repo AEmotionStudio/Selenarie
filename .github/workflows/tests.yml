@@ -47,5 +47,11 @@ jobs:
         with:
           python-version: "3.12"
       - run: sudo apt-get update && sudo apt-get install --yes ffmpeg
-      - run: pip install -r stages/tests/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --global pnpm@12
+      - run: pnpm install --frozen-lockfile
+        working-directory: stages/tools
+      - run: pip install -r stages/tests/requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
       - run: python -m pytest stages/tests

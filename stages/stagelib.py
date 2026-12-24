@@ -28,7 +28,10 @@ import sys
 import time
 import tomllib
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
+
+# How often to look again whether other programs have given back what a stage needs.
+WAIT_SECONDS = 10
 
 
 class Stage:
@@ -96,39 +99,62 @@ class Stage:
         print(f"[{self.name}] {message}", file=sys.stderr, flush=True)
 
     def require_free_gpu(self, step: str, needed_mib: int = 9500) -> None:
-        """Stop with a clear message when another program is holding the graphics card.
+        """Wait until this much of the graphics card is free.
 
         The GPU stages need most of a 12 GB card. Starting anyway ends in an
         out-of-memory error minutes later, after the weights have been loaded.
         """
         needed_mib = int(os.environ.get("STUDIO_MIN_FREE_GPU_MIB", needed_mib))
-        try:
-            out = subprocess.run(
-                ["nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"],
-                capture_output=True, text=True, timeout=20, check=True,
-            ).stdout.splitlines()[0]
-            used, total = (int(x) for x in out.split(","))
-        except (OSError, subprocess.SubprocessError, ValueError, IndexError):
-            self.log("could not read GPU memory; continuing without the check")
-            return
-        free = total - used
-        if free < needed_mib:
-            self.emit("error", step=step, reason="gpu_busy", free_mib=free, needed_mib=needed_mib)
-            raise SystemExit(
-                f"{self.name}: another program is using the graphics card ({free} MiB free, about "
-                f"{needed_mib} needed). Close it and run this stage again."
-            )
+
+        def look() -> tuple[int, int] | None:
+            try:
+                out = subprocess.run(
+                    ["nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"],
+                    capture_output=True, text=True, timeout=20, check=True,
+                ).stdout.splitlines()[0]
+                used, total = (int(x) for x in out.split(","))
+                return total - used, total
+            except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+                self.log("could not read GPU memory; continuing without the check")
+                return None
+
+        self._wait_for("the graphics card", step, needed_mib, look, "gpu_busy")
 
     def require_free_memory(self, step: str, needed_mib: int) -> None:
-        """Stop with a clear message when loading a model would push other programs out of memory."""
-        try:
-            line = next(x for x in Path("/proc/meminfo").read_text().splitlines() if x.startswith("MemAvailable"))
-        except (OSError, StopIteration):
-            return
-        free = int(line.split()[1]) // 1024
-        if free < int(os.environ.get("STUDIO_MIN_FREE_MEMORY_MIB", needed_mib)):
-            self.emit("error", step=step, reason="memory_low", free_mib=free, needed_mib=needed_mib)
-            raise SystemExit(f"{self.name}: there is too little free memory ({free} MiB, about {needed_mib} needed). Close other programs and run this stage again.")
+        """Wait until loading a model would not push other programs out of memory."""
+        needed_mib = int(os.environ.get("STUDIO_MIN_FREE_MEMORY_MIB", needed_mib))
+
+        def look() -> tuple[int, int] | None:
+            try:
+                lines = Path("/proc/meminfo").read_text().splitlines()
+                free, total = [next(int(x.split()[1]) // 1024 for x in lines if x.startswith(f"{key}:")) for key in ("MemAvailable", "MemTotal")]
+                return free, total
+            except (OSError, StopIteration):
+                return None
+
+        self._wait_for("memory", step, needed_mib, look, "memory_low")
+
+    def _wait_for(self, what: str, step: str, needed: int, look: Callable[[], tuple[int, int] | None], reason: str) -> None:
+        """Other programs give back what they hold sooner or later, a chat model after some minutes. Failing at once would
+        fail every job in the queue within seconds. ``look`` tells the MiB free and in all, or None when it cannot."""
+        patience = 60 * float(os.environ.get("STUDIO_WAIT_MINUTES", 12 * 60))
+        began, waited = time.monotonic(), False
+        while (found := look()) and found[0] < needed:
+            free, total = found
+            enough = total >= needed
+            if not enough or time.monotonic() - began >= patience:
+                self.emit("error", step=step, reason=reason, free_mib=free, needed_mib=needed)
+                raise SystemExit(
+                    f"{self.name}: other programs are using {what} ({free} MiB free, about {needed} needed). Close them and run this stage again."
+                    if enough else f"{self.name}: this step needs about {needed} MiB of {what}, and this computer has only {total} in all."
+                )
+            if not waited:
+                self.log(f"waiting for {what}: {free} MiB free, about {needed} needed")
+            waited = True
+            self.progress(step, message=f"Waiting for {what}: {free / 1024:.1f} GB free, {needed / 1024:.1f} needed. Other programs are using it.")
+            time.sleep(WAIT_SECONDS)
+        if waited:
+            self.progress(step)
 
     # -- inputs and outputs -------------------------------------------------
 

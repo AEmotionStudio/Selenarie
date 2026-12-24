@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -98,6 +98,12 @@ pub struct Job {
     /// What the job had made before its stages were last run again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous: Option<Previous>,
+    /// Why the last change could not be written to `job.json`. Until it can, a restart would forget that change.
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub unsaved: Option<String>,
+    /// Why its turn has come and it does not begin yet.
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub held: Option<String>,
 }
 
 /// A job's place in the queue, and how to undo the request.
@@ -137,6 +143,8 @@ const PREVIOUS: &str = "previous";
 /// Holds what a rerun replaces while it runs, when the earlier version is kept for an older splat.
 /// Stages look here too for costly files (`Stage.earlier` in stagelib.py).
 const UNDO: &str = "undo";
+/// Says inside `UNDO` how the job was, so that a run that broke off can be undone after a restart.
+const UNDO_NOTE: &str = "before.json";
 /// Where a stage may put what it needs only while it runs.
 const WORK: &str = "work";
 /// Extras made from the finished model. They do not count when two versions are compared for how far they got.
@@ -145,6 +153,9 @@ const EXTRAS: [&str; 2] = ["render", EXPORT];
 const CUTS: (&str, &str) = ("finish", "edits");
 /// Takes seconds and changes no model, so running it again keeps no earlier version.
 const EXPORT: &str = "export";
+/// No work begins with less than this free on the disk. The largest jobs so far, people as filmed, take about 1 GB,
+/// and a full disk harms the files of other programs as well.
+const LEAST_FREE: u64 = 4_000_000_000;
 
 /// One turn of a job in the queue.
 #[derive(Debug, Clone)]
@@ -194,6 +205,8 @@ pub struct Hub {
     pub downloads: Downloads,
     /// Held while a job runs, and while a setup script changes the programs that jobs use.
     pub programs: tokio::sync::Mutex<()>,
+    /// Bytes that have to be free on the disk before work begins (see `LEAST_FREE`).
+    least_free: AtomicU64,
 }
 
 fn now() -> u64 {
@@ -516,10 +529,14 @@ impl Hub {
             events,
             downloads: Downloads::default(),
             programs: tokio::sync::Mutex::new(()),
+            // The tests should not depend on how full the disk is.
+            least_free: AtomicU64::new(if cfg!(test) { 0 } else { least_free() }),
         };
+        hub.stop_leftovers(); // before anything is put back where it may still be writing
         let ids: Vec<String> = hub.lock().jobs.keys().cloned().collect();
         for id in ids {
             hub.update(&id, |_| {});
+            hub.restore(&id);
         }
         Ok(Arc::new(hub))
     }
@@ -557,15 +574,68 @@ impl Hub {
         let mut inner = self.lock();
         let Some(job) = inner.jobs.get_mut(id) else { return };
         change(job);
-        let snapshot = &*job;
-        let Ok(text) = serde_json::to_string_pretty(snapshot) else { return };
+        let failed_before = job.unsaved.take().is_some();
+        let held = job.held.take(); // means nothing after a restart
+        let text = serde_json::to_string_pretty(job);
+        job.held = held;
+        let Ok(text) = text else { return };
         let dir = self.root.join("jobs").join(id);
         let tmp = dir.join("job.json.tmp");
-        if std::fs::write(&tmp, &text).is_ok() {
-            let _ = std::fs::rename(&tmp, dir.join("job.json"));
+        if let Err(e) = std::fs::write(&tmp, &text).and_then(|()| std::fs::rename(&tmp, dir.join("job.json"))) {
+            job.unsaved = Some(e.to_string());
+            if !failed_before {
+                crate::term::log(&crate::term::red(&format!("“{}” could not be saved: {e}", job.name)));
+            }
         }
-        if let Ok(line) = serde_json::to_string(snapshot) {
+        if let Ok(line) = serde_json::to_string(job) {
             let _ = self.events.send(line);
+        }
+    }
+
+    /// Bytes free on the disk when they are too few to begin any work.
+    fn short_of_space(&self) -> Option<u64> {
+        crate::sysinfo::free_space(&self.root.join("jobs")).filter(|free| *free < self.least_free.load(Ordering::Relaxed))
+    }
+
+    /// Refuse a request the disk has no room for, before anything is set aside for it.
+    fn check_space(&self) -> Result<(), String> {
+        let gb = |bytes: u64| bytes as f64 / 1e9;
+        self.short_of_space().map_or(Ok(()), |free| {
+            let least = gb(self.least_free.load(Ordering::Relaxed));
+            Err(format!("Only {:.1} GB are free on the disk, and {least:.0} GB are needed to begin. Delete jobs you no longer need, or make room elsewhere.", gb(free)))
+        })
+    }
+
+    /// It broke off between moving the results of a job to `PREVIOUS` and noting that. The version that was there before
+    /// had been deleted by then, so what lies there is what the job still calls its own.
+    fn bring_back(&self, id: &str) {
+        let Some(job) = self.get(id).filter(|j| j.status == Status::Queued) else { return };
+        let dir = self.root.join("jobs").join(id);
+        let lost = |name: &String| job.stages.get(name).is_some_and(|s| !s.outputs.is_empty()) && !dir.join(name).exists() && dir.join(PREVIOUS).join(name).exists();
+        let names: Vec<&String> = self.manifests.iter().map(|m| &m.name).filter(|n| lost(n)).collect();
+        if !names.is_empty() && move_folders(&names, &dir.join(PREVIOUS), &dir).is_ok() {
+            self.update(id, |j| j.previous = None);
+        }
+    }
+
+    /// After a crash or a power cut in the middle of a rerun: put back what it was to replace, unless it had finished
+    /// a stage by then. That is what cancelling it would have done.
+    fn restore(&self, id: &str) {
+        self.bring_back(id);
+        let undo = self.root.join("jobs").join(id).join(UNDO);
+        let Some(before) = std::fs::read(undo.join(UNDO_NOTE)).ok().and_then(|b| serde_json::from_slice::<Previous>(&b).ok()) else { return };
+        let Some(job) = self.get(id) else { return };
+        let Some(start) = self.manifests.iter().position(|m| m.name == before.from) else { return };
+        if job.status == Status::Queued {
+            // It broke off while the results were being set aside: the job itself still knows them as they were.
+            let names: Vec<&String> = self.manifests[start..].iter().map(|m| &m.name).filter(|n| !self.root.join("jobs").join(id).join(n).exists()).collect();
+            let _ = move_folders(&names, &undo, &self.root.join("jobs").join(id));
+            return;
+        }
+        let made = self.manifests[start..].iter().any(|m| job.stages.get(&m.name).is_some_and(|s| s.status == Status::Done && !s.outputs.is_empty()));
+        // With the job done or cancelled, only the tidying up was missed, and the next rerun does that.
+        if job.status == Status::Failed && !made {
+            let _ = self.undo(id, before);
         }
     }
 
@@ -668,6 +738,8 @@ impl Hub {
     pub fn register(&self, id: &str, name: &str, mut params: Map<String, Value>, uploads: &[(Upload, String)], prompt: Option<&str>, review: bool) -> Job {
         let start = uploads.iter().find(|(upload, _)| matches!(upload, Upload::Image | Upload::Splat)).or(uploads.first());
         let kind = start.map_or(OBJECT, |(upload, _)| upload.job_kind());
+        // Settings of a stage that takes no part, such as those of a place in a job for an object, would mislead the others.
+        params.retain(|stage, _| self.manifest(stage).is_none_or(|m| m.serves(kind)));
         let by_role = |role: &str| -> Vec<(String, String)> {
             let of = |m: &Manifest| m.settings.iter().filter(|s| s.role.as_deref() == Some(role)).map(|s| (m.name.clone(), s.key.clone())).collect::<Vec<_>>();
             self.manifests.iter().flat_map(of).collect()
@@ -760,6 +832,8 @@ impl Hub {
             stages: self.manifests.iter().filter(|m| m.serves(kind)).map(|m| (m.name.clone(), StageState::new(Status::Pending))).collect(),
             waiting: None,
             previous: None,
+            unsaved: None,
+            held: None,
         };
         self.lock().jobs.insert(id.to_string(), job.clone());
         self.update(id, |_| {});
@@ -811,11 +885,13 @@ impl Hub {
     /// Queue a job: all stages, or the stages from `from` onward. With `resume`,
     /// the job goes on from the pause it is waiting at instead of pausing there again.
     pub fn enqueue(&self, id: &str, from: Option<&str>, resume: bool) -> Result<(), String> {
+        self.check_space()?;
         self.enqueue_at(id, from, resume, false, None)
     }
 
     /// Run a job again from a stage on, with new settings for the stages in `changes`.
     pub fn rerun(&self, id: &str, from: &str, changes: &Map<String, Value>) -> Result<(), String> {
+        self.check_space()?;
         let before = self.get(id).ok_or("no such job")?.params;
         let queued = self
             .change_params(id, changes)
@@ -963,6 +1039,7 @@ impl Hub {
 
     /// Go on with a job that is waiting for review.
     pub fn resume(&self, id: &str) -> Result<(), String> {
+        self.check_space()?;
         self.resume_at(id, false)
     }
 
@@ -1073,7 +1150,14 @@ impl Hub {
         if !was_queued {
             return Err("the job is not queued or running".into());
         }
+        self.leave_queue(id);
+        Ok(())
+    }
+
+    /// Nothing of the request was begun: the job is as it was before.
+    fn leave_queue(&self, id: &str) {
         self.update(id, |j| {
+            j.held = None;
             j.status = Status::Cancelled;
             // Nothing was touched yet: a job that had results is as it was before it was asked to run again.
             if let Some(w) = j.waiting.take() {
@@ -1088,7 +1172,28 @@ impl Hub {
                 s.status = Status::Cancelled;
             }
         });
-        Ok(())
+    }
+
+    /// Hold a job, and with it the queue, until there is room on the disk. A disk that is full would fail one job after
+    /// the other, and results moved now could not be noted in `job.json`. False when it was cancelled meanwhile.
+    async fn wait_for_room(&self, id: &str, cancel: &Cancel) -> bool {
+        let mut said = false;
+        while let Some(free) = self.short_of_space() {
+            let why = no_room(free);
+            if !said {
+                crate::term::log(&crate::term::yellow(&why));
+            }
+            said = true;
+            self.update(id, |j| j.held = Some(why));
+            tokio::select! {
+                _ = tokio::time::sleep(LOOK_AGAIN) => {}
+                _ = cancel.notify.notified() => return false,
+            }
+        }
+        if said {
+            self.update(id, |j| j.held = None);
+        }
+        true
     }
 
     /// Clear the way for a rerun. The results from the first stage on move to the job's `previous` folder, unless the
@@ -1117,9 +1222,13 @@ impl Hub {
         };
         if only_extras && made && !turn.resume && !only_export {
             let undo = dir.join(UNDO);
-            let moved = std::fs::create_dir_all(&undo).and_then(|()| move_folders(&names, &dir, &undo));
+            let was = before(&job);
+            // The note goes first: a break between the two leaves nothing that is only half known.
+            let moved = std::fs::create_dir_all(&undo)
+                .and_then(|()| std::fs::write(undo.join(UNDO_NOTE), serde_json::to_vec(&was)?))
+                .and_then(|()| move_folders(&names, &dir, &undo));
             return match moved {
-                Ok(()) => Ok(Aside::Undo(before(&job))),
+                Ok(()) => Ok(Aside::Undo(was)),
                 Err(e) => {
                     let _ = move_folders(&names, &undo, &dir);
                     Err(format!("could not set the present results aside: {e}"))
@@ -1189,7 +1298,9 @@ impl Hub {
         let dir = self.root.join("jobs").join(id);
         let start = self.manifests.iter().position(|m| m.name == before.from).unwrap_or(0);
         let names: Vec<&String> = self.manifests[start..].iter().map(|m| &m.name).collect();
-        for name in &names {
+        // Breaking off here and doing it again must lose nothing: what has come back already stays.
+        let replaced = |name: &String| dir.join(UNDO).join(name).exists() || before.stages.get(name).is_none_or(|s| s.outputs.is_empty());
+        for name in names.iter().filter(|n| replaced(n)) {
             if let Err(e) = std::fs::remove_dir_all(dir.join(name))
                 && e.kind() != std::io::ErrorKind::NotFound
             {
@@ -1197,7 +1308,6 @@ impl Hub {
             }
         }
         move_folders(&names, &dir.join(UNDO), &dir)?;
-        let _ = std::fs::remove_dir_all(dir.join(UNDO));
         self.update(id, |j| {
             for name in &names {
                 let back = before.stages.get(*name).cloned().unwrap_or_else(|| StageState::new(Status::Pending));
@@ -1205,6 +1315,7 @@ impl Hub {
             }
             (j.status, j.params) = (before.status, before.params);
         });
+        let _ = std::fs::remove_dir_all(dir.join(UNDO));
         Ok(())
     }
 
@@ -1339,6 +1450,35 @@ impl Hub {
         });
     }
 
+    /// What the scopes of this folder's stages are called, up to the job's id. Another copy of Selenarie has other names.
+    fn scope_prefix(&self) -> String {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut hasher = DefaultHasher::new();
+        self.root.hash(&mut hasher);
+        format!("studio-{:08x}-", hasher.finish() as u32)
+    }
+
+    /// A server that was killed leaves its stage running, which would hold the graphics card and write into the job's
+    /// folder beside a rerun. The lock on the jobs folder says that no other server owns it.
+    fn stop_leftovers(&self) {
+        let prefix = self.scope_prefix();
+        if scopes(&prefix).is_empty() {
+            return;
+        }
+        crate::term::log(&crate::term::yellow("Stopping a step that was still running from last time…"));
+        for signal in ["SIGTERM", "SIGKILL"] {
+            for unit in scopes(&prefix) {
+                let _ = std::process::Command::new("systemctl").args(["--user", "kill", "--signal", signal, &format!("{unit}.scope")]).stderr(Stdio::null()).status();
+            }
+            for _ in 0..50 {
+                if scopes(&prefix).is_empty() {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        }
+    }
+
     /// Stop whatever is running (used when the server shuts down).
     pub fn cancel_all(&self) {
         let mut inner = self.lock();
@@ -1362,7 +1502,13 @@ impl Hub {
     async fn run_job(&self, turn: &Turn) {
         let Some(cancel) = self.lock().running.as_ref().map(|(_, c)| c.clone()) else { return };
         let (id, steps) = (turn.id.as_str(), &turn.steps);
-        let aside = match self.set_aside(turn) {
+        if !self.wait_for_room(id, &cancel).await {
+            return self.leave_queue(id);
+        }
+        // Results are only moved when that can be written down: after a restart they would not be found again.
+        self.update(id, |_| {});
+        let unsaved = self.get(id).and_then(|j| j.unsaved);
+        let aside = match unsaved.map_or_else(|| self.set_aside(turn), |e| Err(format!("the job could not be saved: {e}"))) {
             Ok(aside) => aside,
             Err(why) => {
                 self.update(id, |j| {
@@ -1492,6 +1638,27 @@ impl Hub {
                 }
             }
         let finished = if step.pause { Status::Review } else { Status::Done };
+        // The disk filled up while earlier stages ran.
+        let waiting_since = now();
+        while let Some(free) = self.short_of_space() {
+            self.update(id, |j| {
+                let mut s = StageState::new(Status::Running);
+                s.started = Some(waiting_since);
+                s.message = Some(no_room(free));
+                j.stages.insert(stage.clone(), s);
+            });
+            tokio::select! {
+                _ = tokio::time::sleep(LOOK_AGAIN) => {}
+                _ = cancel.notify.notified() => {
+                    self.update(id, |j| if let Some(s) = j.stages.get_mut(&stage) {
+                        s.status = Status::Cancelled;
+                        s.message = None;
+                    });
+                    return Status::Cancelled;
+                }
+            }
+        }
+
         let prepared = async {
             tokio::fs::create_dir_all(&out_dir).await?;
             tokio::fs::create_dir_all(job_dir.join("logs")).await?;
@@ -1509,7 +1676,7 @@ impl Hub {
 
         let program = m.dir.join(&m.command[0]);
         let capped = self.root.join("scripts").join("capped.sh");
-        let unit = format!("studio-{id}-{}-{}", m.name, now());
+        let unit = format!("{}{id}-{}-{}", self.scope_prefix(), m.name, now());
         let scoped = capped.is_file() && has_systemd_run().await;
         let mut cmd = if scoped {
             let mut c = Command::new(&capped);
@@ -1693,6 +1860,29 @@ pub async fn has_systemd_run() -> bool {
         .is_ok_and(|s| s.success())
 }
 
+/// How often to look again whether there is room on the disk.
+const LOOK_AGAIN: Duration = Duration::from_millis(if cfg!(test) { 20 } else { 15_000 });
+
+fn no_room(free: u64) -> String {
+    format!("Waiting for room on the disk: only {:.1} GB are free. Delete something, and it goes on by itself.", free as f64 / 1e9)
+}
+
+/// The running scopes whose names begin so, without their ending.
+fn scopes(prefix: &str) -> Vec<String> {
+    let out = std::process::Command::new("systemctl")
+        .args(["--user", "list-units", "--type=scope", "--plain", "--no-legend", &format!("{prefix}*")])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output();
+    let text = out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    text.lines().filter_map(|l| l.split_whitespace().next()?.strip_suffix(".scope")).filter(|u| u.starts_with(prefix)).map(String::from).collect()
+}
+
+/// `LEAST_FREE`, or what STUDIO_MIN_FREE_DISK_GB says.
+fn least_free() -> u64 {
+    std::env::var("STUDIO_MIN_FREE_DISK_GB").ok().and_then(|v| v.parse::<f64>().ok()).map_or(LEAST_FREE, |gb| (gb.max(0.0) * 1e9) as u64)
+}
+
 async fn stop_unit(unit: &str, signal: &str) {
     let _ = Command::new("systemctl")
         .args(["--user", "kill", "--signal", signal, &format!("{unit}.scope")])
@@ -1809,6 +1999,143 @@ mod tests {
         drop(busy);
         until(&hub, &id, |j| j.status == Status::Done).await;
         let _ = std::fs::remove_dir_all(&hub.root);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_job_waits_for_room_on_the_disk() {
+        let hub = hub("room");
+        let id = job(&hub);
+        hub.least_free.store(u64::MAX, Ordering::Relaxed);
+        assert!(hub.enqueue(&id, None, false).unwrap_err().contains("free on the disk"));
+        // The disk fills up after the job was queued.
+        hub.least_free.store(0, Ordering::Relaxed);
+        hub.enqueue(&id, None, false).unwrap();
+        hub.least_free.store(u64::MAX, Ordering::Relaxed);
+        hub.spawn_worker();
+        let waits = |j: &Job| j.held.as_ref().is_some_and(|m| m.starts_with("Waiting for room"));
+        until(&hub, &id, waits).await;
+        assert!(!hub.root.join("jobs").join(&id).join("one").exists()); // nothing was begun
+        hub.least_free.store(0, Ordering::Relaxed);
+        let done = until(&hub, &id, |j| j.status == Status::Done).await;
+        assert_eq!(done.held, None);
+        // While it waits it can be cancelled, and nothing was touched.
+        let busy = hub.programs.lock().await;
+        hub.rerun(&id, "one", &seed("one", 7)).unwrap();
+        hub.least_free.store(u64::MAX, Ordering::Relaxed);
+        drop(busy);
+        until(&hub, &id, waits).await;
+        hub.cancel(&id).unwrap();
+        let job = until(&hub, &id, |j| !j.status.is_active()).await;
+        assert!(job.status == Status::Done && job.held.is_none() && job.previous.is_none() && job.params.get("one").is_none());
+        assert_eq!(made(&hub, &id, "one"), "{}");
+        std::fs::remove_dir_all(&hub.root).unwrap();
+    }
+
+    #[test]
+    fn a_change_that_cannot_be_saved_is_said() {
+        let hub = hub("unsaved");
+        let id = job(&hub);
+        // A folder in the way of the file, which stops the administrator too.
+        let tmp = hub.root.join("jobs").join(&id).join("job.json.tmp");
+        std::fs::create_dir(&tmp).unwrap();
+        hub.rename(&id, "New").unwrap();
+        assert!(hub.get(&id).unwrap().unsaved.is_some());
+        std::fs::remove_dir(&tmp).unwrap();
+        hub.rename(&id, "Newer").unwrap();
+        assert!(hub.get(&id).unwrap().unsaved.is_none());
+        let saved = std::fs::read_to_string(hub.root.join("jobs").join(&id).join("job.json")).unwrap();
+        assert!(saved.contains("Newer") && !saved.contains("unsaved"));
+        std::fs::remove_dir_all(&hub.root).unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_crash_during_filming_loses_nothing() {
+        let first = renamed(hub("crash"), [("one", "finish"), ("two", "render")]);
+        first.spawn_worker();
+        let id = job(&first);
+        first.enqueue(&id, None, false).unwrap();
+        until(&first, &id, |j| j.status == Status::Done).await;
+        first.rerun(&id, "finish", &seed("finish", 7)).unwrap();
+        until(&first, &id, |j| j.status == Status::Done).await;
+        let film = made(&first, &id, "render");
+        std::fs::write(first.root.join("slow-two"), "").unwrap();
+        first.rerun(&id, "render", &seed("render", 3)).unwrap();
+        until(&first, &id, |j| j.stages["render"].status == Status::Running).await;
+        // What is on the disk at this moment is what a power cut would leave.
+        let root = first.root.with_extension("after");
+        let _ = std::fs::remove_dir_all(&root);
+        copy_folder(&first.root, &root).unwrap();
+        std::fs::remove_file(first.root.join("slow-two")).unwrap();
+        until(&first, &id, |j| j.status == Status::Done).await;
+
+        let hub = open_again(&root);
+        let job = hub.get(&id).unwrap();
+        assert_eq!((job.status, made(&hub, &id, "render")), (Status::Done, film));
+        assert!(job.params.get("render").is_none() && !root.join("jobs").join(&id).join(UNDO).exists());
+        assert_eq!(job.previous.unwrap().from, "finish");
+        std::fs::remove_dir_all(&first.root).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn results_that_were_moved_but_not_noted_are_found_again() {
+        let first = hub("moved");
+        first.spawn_worker();
+        let id = job(&first);
+        first.enqueue(&id, None, false).unwrap();
+        until(&first, &id, |j| j.status == Status::Done).await;
+        let busy = first.programs.lock().await;
+        first.rerun(&id, "one", &seed("one", 7)).unwrap();
+        // As a power cut would leave it: still queued, with its results in the other folder.
+        let root = first.root.with_extension("after");
+        let _ = std::fs::remove_dir_all(&root);
+        copy_folder(&first.root, &root).unwrap();
+        drop(busy);
+        let dir = root.join("jobs").join(&id);
+        std::fs::create_dir_all(dir.join(PREVIOUS)).unwrap();
+        for name in ["one", "two"] {
+            std::fs::rename(dir.join(name), dir.join(PREVIOUS).join(name)).unwrap();
+        }
+        let hub = open_again(&root);
+        assert_eq!((made(&hub, &id, "one"), made(&hub, &id, "two")), ("{}".into(), "{}{}".into()));
+        hub.requeue_waiting();
+        hub.spawn_worker();
+        let job = until(&hub, &id, |j| j.status == Status::Done).await;
+        assert!(job.previous.is_some());
+        assert_eq!((made(&hub, &id, "previous/one"), made(&hub, &id, "one")), ("{}".into(), "{\"seed\":7}".into()));
+        until(&first, &id, |j| j.status == Status::Done).await;
+        std::fs::remove_dir_all(&first.root).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn undoing_twice_loses_nothing() {
+        let hub = hub("twice");
+        hub.spawn_worker();
+        let id = job(&hub);
+        hub.enqueue(&id, None, false).unwrap();
+        let done = until(&hub, &id, |j| j.status == Status::Done).await;
+        // The first time broke off after the folders had come back.
+        let before = Previous { from: "two".into(), status: done.status, params: done.params, stages: done.stages };
+        hub.undo(&id, before).unwrap();
+        assert_eq!(made(&hub, &id, "two"), "{}{}");
+        std::fs::remove_dir_all(&hub.root).unwrap();
+    }
+
+    #[test]
+    fn settings_of_stages_that_take_no_part_are_dropped() {
+        let first = hub("kinds");
+        let root = first.root.clone();
+        drop(first);
+        let file = root.join("stages/two/stage.toml");
+        let text = std::fs::read_to_string(&file).unwrap().replacen("command", "kinds = [\"place\"]\ncommand", 1);
+        std::fs::write(&file, text).unwrap();
+        let hub = open_again(&root);
+        let (id, _) = hub.new_job_dir().unwrap();
+        let given = serde_json::json!({"one": {"seed": 2}, "two": {"seed": 3}}).as_object().unwrap().clone();
+        let job = hub.register(&id, "test", given, &[], None, false);
+        assert_eq!(Value::Object(job.params), serde_json::json!({"one": {"seed": 2}}));
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[tokio::test(flavor = "multi_thread")]

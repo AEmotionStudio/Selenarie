@@ -96,23 +96,18 @@
   const asFilmed = $derived(asPerson && canPlace && source === "video" && isFilmed(params));
   function chooseFilmed(on: boolean) {
     const { moving: _, filmed: __, ...place } = params.place ?? {};
-    const { shape: ___, ...render } = params.render ?? {};
-    params = { ...params, place: on ? { ...place, moving: true, filmed: "person" } : place, render: on ? { ...render, shape: "tall" } : render };
+    params = { ...params, place: on ? { ...place, moving: true, filmed: "person" } : place };
   }
   // From a video either the place as it is, or a few seconds of what happens there.
   const asScene = $derived(asPlace && source === "video" && isScene(params));
   function chooseScene(on: boolean) {
     const { moving: _, ...rest } = params.place ?? {};
-    params = { ...params, place: on ? { ...rest, moving: true } : rest, render: { ...params.render, shape: on ? "as filmed" : "wide" } };
+    params = { ...params, place: on ? { ...rest, moving: true } : rest };
   }
   function choosePlace(on: boolean) {
     if (isFilmed(params)) chooseFilmed(false);
     if (on && (asPerson || asHead)) chooseModel(null);
     place = on;
-    // A room is filmed from inside, not from around it.
-    const { move, seconds, shape, ...rest } = params.render ?? {};
-    if (on) params = { ...params, render: { ...params.render, move: "walk", seconds: 12, shape: isScene(params) && source === "video" ? "as filmed" : "wide" } };
-    else if (move === "walk") params = { ...params, render: rest };
   }
   /** For a person or a head; with null the usual model for things. */
   function chooseModel(model: typeof PEOPLE | typeof HEADS | null) {
@@ -137,9 +132,18 @@
     const { sides: _, ...rest } = params.turnaround ?? {};
     params = { ...params, turnaround: on ? { ...rest, sides: "around" } : rest };
   }
+  // How something is filmed unless the user says otherwise: a room from inside, a head from the front. It is laid under
+  // the user's own settings and never put among them, so nothing of it stays behind for something else.
+  const way = $derived<Params>(
+    asPlace ? { render: { move: "walk", seconds: 12, shape: asScene ? "as filmed" : "wide" } } : asFilmed ? { render: { shape: "tall" } } : asHead ? { render: { move: "swing" }, drive: { seconds: 20 } } : {},
+  );
   // What is sent: with several photos of a person, or without a person, nothing is drawn.
   const asked = $derived.by((): Params => {
-    const { turnaround, place: { moving, filmed: _, ...place } = {}, ...rest } = params;
+    const { turnaround, place: { moving, filmed: _, ...chosen } = {}, ...own } = params;
+    const rest: Params = way.render ? { ...own, render: { ...way.render, ...own.render } } : own;
+    // So many photos cannot be looked at at once, and the page no longer offers it.
+    const { method, ...others } = chosen;
+    const place = asPlace && source === "photos" && photos.length > MOST_AT_ONCE ? others : chosen;
     if (asFilmed) {
       const { splat: _, cutout: __, drive: ___, ...others } = rest;
       return { ...others, place: { ...place, moving, filmed: "person" } };
@@ -151,8 +155,6 @@
   const serving = $derived(stages.filter((m) => !m.kinds?.length || m.kinds.includes(kind)));
   // The check box names the first place the job will stop: the drawn picture only for a description.
   const pauseLabel = $derived(serving.find((m) => stops(m, laidOver(asked, given)) && (m.name === "concept" ? source === "text" : runs(m, laidOver(asked, given))))?.pause?.label ?? null);
-  // What is usual for a head: the camera stays in front of it, and all of a short video is followed.
-  const HEAD_WAY: Params = { render: { move: "swing" }, drive: { seconds: 20 } };
   // The picture stage's switch and description are set by the server from the job; its other settings only matter for a description.
   // A still splat has no settings for moving: that comes when it is finished.
   const settingStages = $derived(
@@ -161,7 +163,7 @@
       : serving.filter((m) => m.name !== "concept")
     ).filter((m) => m.name !== "turnaround" || mayDraw
     ).map((m) => (m.name === "drive" ? { ...m, settings: m.settings.filter((s) => s.key !== "follow") } : m)
-    ).map((m) => (asHead ? { ...m, settings: m.settings.map((s) => (HEAD_WAY[m.name]?.[s.key] !== undefined ? { ...s, default: HEAD_WAY[m.name][s.key] } : s)) } : m)
+    ).map((m) => (way[m.name] ? { ...m, settings: m.settings.map((s) => (way[m.name][s.key] !== undefined ? { ...s, default: way[m.name][s.key] } : s)) } : m)
     ).map((m) => (asSides && m.name === "splat" ? { ...m, settings: m.settings.filter((s) => s.key !== "model") } : m)
     ).flatMap((m) => ((m.switch || m.with) && !runs(m, laidOver(asked, given)) ? [] : [fitting(m, laidOver(asked, given))])),
   );
@@ -465,7 +467,7 @@
         const job = await createJob({
           image,
           name: image.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Untitled",
-          params,
+          params: asked,
           review,
         });
         upsert(job);
@@ -490,9 +492,9 @@
       // The server names the job after the description.
       const job =
         source === "splat" && splatFile
-          ? await createJob({ splat: splatFile, name: splatFile.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Untitled", params })
+          ? await createJob({ splat: splatFile, name: splatFile.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Untitled", params: asked })
           : source === "video" && videoFile
-            ? await createJob({ ...(asPlace || asFilmed ? { walk: videoFile } : { video: videoFile }), name: videoFile.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Untitled", params: asHead ? laidOver(asked, { drive: { ...HEAD_WAY.drive, ...params.drive } }) : asked, review: review && !asPlace && !asFilmed })
+            ? await createJob({ ...(asPlace || asFilmed ? { walk: videoFile } : { video: videoFile }), name: videoFile.name.replace(/\.[^.]+$/, "").slice(0, 80) || "Untitled", params: asHead ? laidOver(asked, { drive: { ...way.drive, ...params.drive } }) : asked, review: review && !asPlace && !asFilmed })
             : await createJob({ prompt: prompt.trim(), name: "", params: asked, review });
       upsert(job);
       selectedId = job.id;
@@ -795,9 +797,11 @@
             // A preset replaces whatever was changed by hand; it can be adjusted afterwards.
             const model = asPerson ? PEOPLE : asHead ? HEADS : null;
             const filmed = asFilmed;
+            const scene = asScene;
             params = structuredClone($state.snapshot(preset?.settings ?? {})) as Params;
             if (model) chooseModel(model);
             if (filmed) chooseFilmed(true);
+            if (scene) chooseScene(true);
           }}
         >
           <option value="">Standard</option>

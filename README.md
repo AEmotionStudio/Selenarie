@@ -39,6 +39,8 @@ scripts/studio.sh         # builds the page and the server, and prints the addre
 
 The page asks which models you want and downloads them. Everything runs on your computer, and the page answers only to it.
 
+When another program is using the graphics card or the memory, a job waits until there is room, for up to 12 hours, and the jobs behind it wait too. Nothing begins with less than 4 GB free on the disk. You can change both with `STUDIO_WAIT_MINUTES` and `STUDIO_MIN_FREE_DISK_GB`.
+
 From a terminal:
 
 ```sh

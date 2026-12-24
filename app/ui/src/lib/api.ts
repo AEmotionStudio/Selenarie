@@ -74,6 +74,10 @@ export interface Job {
   stages: Record<string, StageState>;
   /** What the job had made before its last rerun; those files lie under `previous/`. */
   previous?: { from: string; status: Status; stages: Record<string, StageState> };
+  /** Why the last change to the job could not be written to the disk. */
+  unsaved?: string;
+  /** Why its turn has come and it does not begin yet. */
+  held?: string;
 }
 
 /** A model Selenarie can use (stages/models.toml), and how things stand with it on this computer. */

@@ -217,12 +217,47 @@ fn files_of_place(given: &[PathBuf]) -> Result<Vec<(Upload, PathBuf)>, String> {
     Ok(files)
 }
 
+/// The ways to be asked to stop: Ctrl-C, `kill` or the end of the session, and the closing of the terminal. Each would
+/// otherwise end the program at once and leave its stage running.
+struct Stop {
+    interrupt: tokio::signal::unix::Signal,
+    terminate: tokio::signal::unix::Signal,
+    /// None when started with `nohup`, which asks to outlive the terminal.
+    hangup: Option<tokio::signal::unix::Signal>,
+}
+
+impl Stop {
+    fn new() -> Result<Stop, String> {
+        use tokio::signal::unix::{SignalKind, signal};
+        let on = |kind| signal(kind).map_err(|e| format!("could not listen for signals: {e}"));
+        let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+        let ignored = status.lines().find_map(|l| u64::from_str_radix(l.strip_prefix("SigIgn:")?.trim(), 16).ok()).unwrap_or(0);
+        let hangup = if ignored & 1 == 0 { Some(on(SignalKind::hangup())?) } else { None };
+        Ok(Stop { interrupt: on(SignalKind::interrupt())?, terminate: on(SignalKind::terminate())?, hangup })
+    }
+
+    async fn asked(&mut self) {
+        let hangup = async {
+            match &mut self.hangup {
+                Some(signal) => signal.recv().await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            _ = self.interrupt.recv() => {}
+            _ = self.terminate.recv() => {}
+            _ = hangup => {}
+        }
+    }
+}
+
 /// Start the job with `start`, then report its progress until it stops;
 /// Ctrl-C cancels it.
 async fn follow(hub: &Arc<Hub>, id: &str, start: impl FnOnce() -> Result<(), String>) -> Result<ExitCode, String> {
     // Listen before starting, so the first events are not missed.
     let mut events = hub.subscribe();
     let mut watcher = console::Watcher::new(hub.list());
+    let mut stop = Stop::new()?;
     hub.spawn_worker();
     start()?;
     let mut tick = tokio::time::interval(std::time::Duration::from_secs(1));
@@ -246,7 +281,7 @@ async fn follow(hub: &Arc<Hub>, id: &str, start: impl FnOnce() -> Result<(), Str
                 term::status(watcher.status(hub, None));
                 interrupted
             }
-            _ = tokio::signal::ctrl_c(), if !interrupted => {
+            _ = stop.asked(), if !interrupted => {
                 interrupted = true;
                 term::log(&term::yellow("Stopping…"));
                 let _ = hub.cancel(id);
@@ -322,13 +357,14 @@ async fn serve(hub: Arc<Hub>, port: u16) -> Result<(), String> {
         .map_err(|e| format!("could not listen on 127.0.0.1:{port}: {e}"))?;
     let url = format!("http://127.0.0.1:{port}/?token={token}");
     console::banner(&hub, port, &url).await;
+    let mut asked = Stop::new()?;
     hub.requeue_waiting();
     hub.spawn_worker();
     let watcher = tokio::spawn(console::watch(hub.clone(), url));
     let stop = {
         let hub = hub.clone();
         async move {
-            let _ = tokio::signal::ctrl_c().await;
+            asked.asked().await;
             term::log(&term::yellow("Stopping…"));
             hub.cancel_all();
             hub.downloads.stop();
