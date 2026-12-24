@@ -611,12 +611,13 @@ fn too_small(gpus: &[sysinfo::Gpu], memory: Option<u64>) -> Vec<String> {
     let mut out = Vec::new();
     match gpus.first() {
         None => out.push("No NVIDIA graphics card was found (nvidia-smi did not answer). Every model needs one.".into()),
-        // A splat asks for 5000 MiB free, a picture drawn by FLUX.2 klein for 6500, by MOSS-Image for 6850, by Qwen-Image for 9500 (the stages' own checks).
+        // A splat asks for 5000 MiB free, a picture drawn by FLUX.2 klein for 6500, by MOSS-Image for 6850, by Qwen-Image for 8500 (the stages' own checks).
         Some(g) if g.total_mib < 11_000 => out.push(format!(
-            "The {} has {:.0} GB of graphics memory; Selenarie was only tried with 12 GB. {}",
+            "The {} has {:.0} GB of graphics memory; Selenarie was only tried with 12 GB. {}{}",
             g.name,
             g.total_mib as f64 / 1024.0,
-            if g.total_mib < 6_500 { "On this card most jobs will stop." } else { "Splats from photos need about 5 GB free, and drawing with FLUX.2 klein 4B about 6.5 GB, with MOSS-Image about 7 GB. Qwen-Image 2.1 needs about 9.5 GB and will stop." }
+            if g.total_mib < 6_500 { "On this card most jobs will stop." } else { "Splats from photos need about 5 GB free, and drawing with FLUX.2 klein 4B about 6.5 GB, with MOSS-Image about 7 GB and with Qwen-Image 2.1 about 8.5 GB." },
+            if (6_500..8_500).contains(&g.total_mib) { " Qwen-Image 2.1 will stop." } else { "" }
         )),
         _ => {}
     }
@@ -831,6 +832,7 @@ mod tests {
         assert!(too_small(&[card(12_282)], Some(33_000_000_000)).is_empty());
         assert_eq!(too_small(&[card(8_188)], Some(16_000_000_000)).len(), 2);
         assert!(too_small(&[card(6_144)], None)[0].contains("most jobs will stop") && too_small(&[card(8_188)], None)[0].contains("klein"));
+        assert!(too_small(&[card(8_188)], None)[0].contains("2.1 will stop") && !too_small(&[card(10_240)], None)[0].contains("will stop"));
         assert_eq!(too_small(&[], None).len(), 1);
         let old = sysinfo::Gpu { driver: "570.1".into(), generation: Some(6.1), ..card(12_282) };
         assert_eq!(too_small(&[old], None).len(), 2);

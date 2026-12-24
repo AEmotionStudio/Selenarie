@@ -98,7 +98,7 @@ class Stage:
     def log(self, message: str) -> None:
         print(f"[{self.name}] {message}", file=sys.stderr, flush=True)
 
-    def require_free_gpu(self, step: str, needed_mib: int = 9500) -> None:
+    def require_free_gpu(self, step: str, needed_mib: int) -> None:
         """Wait until this much of the graphics card is free.
 
         The GPU stages need most of a 12 GB card. Starting anyway ends in an

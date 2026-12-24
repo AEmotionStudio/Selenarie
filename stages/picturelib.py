@@ -1,4 +1,4 @@
-"""What the models that Selenarie draws with itself have in common: kleinlib.py, mosslib.py and wanlib.py."""
+"""What the models that Selenarie draws with itself have in common: kleinlib.py, mosslib.py, qwenlib.py and wanlib.py."""
 
 from __future__ import annotations
 
@@ -35,22 +35,29 @@ def start(stage_name: str, device: str) -> None:
                              "If its driver was updated, restart the computer.") from None
 
 
-def vae(stage_name: str, kind, path: Path, device: str):
-    """One half of FLUX.2's VAE: ``Flux2VAEEncoder`` or ``Decoder``."""
+def half(stage_name: str, kind, path: Path, device: str, dtype):
+    """One half of a VAE, which knows how to read its file."""
     import torch
     from safetensors import SafetensorError
 
-    from native import flux2
-
     try:
         with torch.device("meta"):
-            half = kind()
-        half.load_safetensors(str(path))
+            made = kind()
+        made.load_safetensors(str(path))
     except (KeyError, RuntimeError, OSError, SafetensorError) as error:
         raise SystemExit(f"{stage_name}: {path} is not the file this model needs: {str(error)[:200]}") from None
-    half = flux2.sparing(half.to(device, torch.float16).eval())  # a hundredth of a shade from 32 bits, and half the memory
-    half.bn.float()
-    return half
+    return made.to(device, dtype).eval()
+
+
+def vae(stage_name: str, kind, path: Path, device: str):
+    """One half of FLUX.2's VAE: ``Flux2VAEEncoder`` or ``Decoder``."""
+    import torch
+
+    from native import flux2
+
+    made = flux2.sparing(half(stage_name, kind, path, device, torch.float16))  # a hundredth of a shade from 32 bits, and half the memory
+    made.bn.float()
+    return made
 
 
 def picture(made):

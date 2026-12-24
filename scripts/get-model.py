@@ -23,14 +23,9 @@ from fetch import get, link  # noqa: E402
 from modelfiles import OWN as MODELS, find_model_path  # noqa: E402
 
 
-def there(folder_and_name: str) -> bool:
-    return find_model_path(*folder_and_name.split("/", 1)) is not None
-
-
 def fetch(item: dict) -> None:
     name = Path(item["file"]).name
-    other = item.get("instead_of")
-    if there(f"{item['to']}/{name}") or other and all(there(o) for o in other):
+    if find_model_path(item["to"], name) is not None:
         print(f"already there: {name}", flush=True)
         return
     print(f"{item['repo']}: {name}", flush=True)

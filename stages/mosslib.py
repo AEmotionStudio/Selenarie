@@ -28,7 +28,7 @@ def files(stage_name: str) -> dict[str, Path]:
     return {key: need_path(stage_name, kind, name, "MOSS-Image") for key, (kind, name) in FILES.items()}
 
 
-def needs(size: int) -> int:
+def needs(size: int, text: str = "") -> int:
     """MiB of the card. With its memory capped, a picture of 1024 was drawn within 6100, and one of 2048 within 8000; PyTorch
     itself comes on top."""
     return round(6200 + 650 * (size / 1024) ** 2)

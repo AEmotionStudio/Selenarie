@@ -186,7 +186,6 @@ The small start takes about 10 GB: 6 GB of programs and 4 GB of models. Everythi
 | For | More disk space | While it is set up |
 |---|---|---|
 | Drawing from a description | 8 to 17 GB for each model | |
-| ComfyUI, which comes with Qwen-Image 2.1 | 7 GB | |
 | Everyday things with SAM 3D Objects | 11 GB | 19 GB |
 | Several photos of one object | 15 GB | |
 | People | 14 GB, and 8 GB more to draw the other sides from one photo (FLUX.2 klein 4B) | |

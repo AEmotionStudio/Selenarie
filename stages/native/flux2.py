@@ -24,7 +24,7 @@ from torch import nn
 from native.triposplat import Flux2Attention, Flux2ResnetBlock, diffusers_name
 
 WIDTH, HEADS = 3072, 24
-AXES, THETA = 32, 2000  # each of the four numbers of a place turns 32 of the 128 numbers of a head
+AXES, THETA = (32, 32, 32, 32), 2000  # each of the four numbers of a place turns 32 of the 128 numbers of a head
 READ, READ_AT = 2560, (9, 18, 27)  # the reader's width, and after how many layers its thoughts are taken
 
 
@@ -35,7 +35,7 @@ def linear(inside: int, outside: int) -> nn.Linear:
     return nn.Linear(inside, outside, bias=False)
 
 
-# --- The reader: Qwen3 4B, without the layers that come after the last thought taken ---------------------------------
+# --- The reader: Qwen3 4B, without the layers that come after the last thought taken. Qwen-Image has a larger one ------
 
 
 def _turned(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:
@@ -44,11 +44,11 @@ def _turned(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tens
 
 
 class ReaderAttention(nn.Module):
-    def __init__(self, heads: int = 32, groups: int = 8, each: int = 128):
+    def __init__(self, width: int, heads: int = 32, groups: int = 8, each: int = 128):
         super().__init__()
         self.each = each
-        self.q_proj, self.o_proj = linear(READ, heads * each), linear(heads * each, READ)
-        self.k_proj, self.v_proj = linear(READ, groups * each), linear(READ, groups * each)
+        self.q_proj, self.o_proj = linear(width, heads * each), linear(heads * each, width)
+        self.k_proj, self.v_proj = linear(width, groups * each), linear(width, groups * each)
         self.q_norm, self.k_norm = nn.RMSNorm(each, eps=1e-6), nn.RMSNorm(each, eps=1e-6)
         self.repeat = heads // groups
 
@@ -64,23 +64,30 @@ class ReaderAttention(nn.Module):
 
 
 class ReaderMLP(nn.Module):
-    def __init__(self, inner: int = 9728):
+    def __init__(self, width: int, inner: int):
         super().__init__()
-        self.gate_proj, self.up_proj, self.down_proj = linear(READ, inner), linear(READ, inner), linear(inner, READ)
+        self.gate_proj, self.up_proj, self.down_proj = linear(width, inner), linear(width, inner), linear(inner, width)
 
     def forward(self, x):
         return self.down_proj(F.silu(self.gate_proj(x)) * self.up_proj(x))
 
 
 class ReaderLayer(nn.Module):
-    def __init__(self):
+    def __init__(self, width: int, inner: int):
         super().__init__()
-        self.input_layernorm, self.post_attention_layernorm = nn.RMSNorm(READ, eps=1e-6), nn.RMSNorm(READ, eps=1e-6)
-        self.self_attn, self.mlp = ReaderAttention(), ReaderMLP()
+        self.input_layernorm, self.post_attention_layernorm = nn.RMSNorm(width, eps=1e-6), nn.RMSNorm(width, eps=1e-6)
+        self.self_attn, self.mlp = ReaderAttention(width), ReaderMLP(width, inner)
 
     def forward(self, x, cos, sin, mask):
         x = x + self.self_attn(self.input_layernorm(x), cos, sin, mask)
         return x + self.mlp(self.post_attention_layernorm(x))
+
+
+def reader_places(length: int, theta: float, like: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """How far the numbers of a head turn for each word, as cosines and sines."""
+    speed = 1.0 / theta ** (torch.arange(0, 128, 2, device=like.device).float() / 128)
+    turn = (torch.arange(length, device=like.device).float()[:, None] * speed).repeat(1, 2)
+    return turn.cos().to(like.dtype), turn.sin().to(like.dtype)
 
 
 class Reader(nn.Module):
@@ -88,19 +95,18 @@ class Reader(nn.Module):
         super().__init__()
         self.model = nn.Module()
         self.model.embed_tokens = nn.Embedding(words, READ)
-        self.model.layers = nn.ModuleList(ReaderLayer() for _ in range(READ_AT[-1]))
+        self.model.layers = nn.ModuleList(ReaderLayer(READ, 9728) for _ in range(READ_AT[-1]))
 
     def forward(self, tokens: torch.Tensor, real: int) -> torch.Tensor:
         """``tokens`` is one row of numbers, of which the first ``real`` are text and the rest fill it up."""
         length = tokens.shape[1]
         x = self.model.embed_tokens(tokens)
-        speed = 1.0 / 1e6 ** (torch.arange(0, 128, 2, device=x.device).float() / 128)
-        turn = (torch.arange(length, device=x.device).float()[:, None] * speed).repeat(1, 2)
+        turn = reader_places(length, 1e6, x)
         mask = torch.ones(length, length, dtype=torch.bool, device=x.device).tril()
         mask[:, real:] = False
         thoughts = []
         for i, layer in enumerate(self.model.layers, 1):
-            x = layer(x, turn.cos().to(x.dtype), turn.sin().to(x.dtype), mask)
+            x = layer(x, *turn, mask)
             if i in READ_AT:
                 thoughts.append(x)
         return torch.cat(thoughts, dim=-1)
@@ -145,14 +151,14 @@ def moved(x, shift, scale):
     return F.layer_norm(x, x.shape[-1:], eps=1e-6) * (1 + scale) + shift
 
 
-def places(ids: torch.Tensor, theta: float = THETA) -> torch.Tensor:
-    """How far the numbers of a head turn for tokens at these places (tokens x 4), as cosines and sines."""
-    speed = 1.0 / theta ** torch.linspace(0, (AXES - 2) / AXES, AXES // 2, dtype=torch.float64, device=ids.device)
-    turn = (ids.double()[..., None] * speed).flatten(1)
+def places(ids: torch.Tensor, theta: float = THETA, axes: tuple[int, ...] = AXES) -> torch.Tensor:
+    """How far the numbers of a head turn for tokens at these places (tokens x axes), as cosines and sines."""
+    speeds = [1.0 / theta ** torch.linspace(0, (n - 2) / n, n // 2, dtype=torch.float64, device=ids.device) for n in axes]
+    turn = torch.cat([along.double()[:, None] * speed for along, speed in zip(ids.unbind(1), speeds)], dim=1)
     return torch.stack([turn.cos(), turn.sin()]).float()
 
 
-def _rope(x, pe):
+def rope(x, pe):
     a, b = x.float().unflatten(-1, (-1, 2)).unbind(-1)
     return torch.stack([a * pe[0] - b * pe[1], a * pe[1] + b * pe[0]], dim=-1).flatten(-2).type_as(x)
 
@@ -163,7 +169,7 @@ def qkv_of(x, norm: QKNorm):
 
 
 def attention(q, k, v, pe):
-    return F.scaled_dot_product_attention(_rope(q, pe), _rope(k, pe), v).transpose(1, 2).flatten(2)
+    return F.scaled_dot_product_attention(rope(q, pe), rope(k, pe), v).transpose(1, 2).flatten(2)
 
 
 class StreamAttention(nn.Module):

@@ -13,8 +13,9 @@ Selenarie itself is under the GNU General Public License, version 3 ([LICENSE](L
 | The networks of [FLUX.2](https://github.com/black-forest-labs/flux2) klein, by Black Forest Labs, and of Qwen3, from [transformers](https://github.com/huggingface/transformers) by Hugging Face, written after [ComfyUI](https://github.com/comfyanonymous/ComfyUI). With changes, named at the top of the file. | `stages/native/flux2.py` | GPL-3.0 (ComfyUI) and Apache-2.0, see [flux2.LICENSE](stages/native/flux2.LICENSE) |
 | The networks of [MOSS-Image](https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT), by the OpenMOSS Team, and of Qwen3.5, from [transformers](https://github.com/huggingface/transformers) by Hugging Face, written after [ComfyUI](https://github.com/comfyanonymous/ComfyUI). With changes, named at the top of the file. | `stages/native/moss.py` | GPL-3.0 (ComfyUI) and Apache-2.0, see [flux2.LICENSE](stages/native/flux2.LICENSE) |
 | The networks of [Wan 2.2](https://github.com/Wan-Video/Wan2.2), by the Alibaba Wan Team, and of UMT5, written after [ComfyUI](https://github.com/comfyanonymous/ComfyUI). With changes, named at the top of the file. | `stages/native/wan.py` | GPL-3.0 (ComfyUI) and Apache-2.0, see [flux2.LICENSE](stages/native/flux2.LICENSE) |
+| The networks of [Qwen-Image 2.1](https://huggingface.co/Qwen/Qwen-Image-2.1), by the Qwen-Image Team, from [diffusers](https://github.com/huggingface/diffusers) by Hugging Face, and of the VAE of [Wan 2.2](https://github.com/Wan-Video/Wan2.2), by the Alibaba Wan Team, written after [ComfyUI](https://github.com/comfyanonymous/ComfyUI). With changes, named at the top of the file. The model itself is not included and has a licence of its own. | `stages/native/qwen.py` | GPL-3.0 (ComfyUI) and Apache-2.0, see [flux2.LICENSE](stages/native/flux2.LICENSE) |
 | How [Qwen3](https://huggingface.co/Qwen/Qwen3-4B) and [Qwen3.5](https://huggingface.co/Qwen/Qwen3.5-9B) split text into tokens, by Alibaba Cloud. The lists of Qwen3.5 are put in one packed file. | `stages/assets/qwen_merges.txt`, `stages/assets/qwen35_words.txt.xz` | Apache-2.0, see [qwen_merges.LICENSE](stages/assets/qwen_merges.LICENSE) |
-| How ComfyUI gets from noise to a splat or a picture: its steps, its random draws and its limits | `stages/idollib.py`, `stages/kleinlib.py`, `stages/mosslib.py`, `stages/wanlib.py`, `stages/picturelib.py`, `stages/native/triposplat.py`, `stages/native/packed.py` | GPL-3.0 |
+| How ComfyUI gets from noise to a splat or a picture: its steps, its random draws and its limits | `stages/idollib.py`, `stages/kleinlib.py`, `stages/mosslib.py`, `stages/qwenlib.py`, `stages/wanlib.py`, `stages/picturelib.py`, `stages/native/triposplat.py`, `stages/native/packed.py` | GPL-3.0 |
 
 ## Built into the page
 
@@ -66,7 +67,6 @@ None of this is part of the repository. Each item is downloaded to your computer
 
 | Program | Licence |
 |---|---|
-| [ComfyUI](https://github.com/comfyanonymous/ComfyUI) | GPL-3.0 |
 | [splat-transform](https://github.com/playcanvas/splat-transform) and PlayCanvas | MIT |
 | [COLMAP](https://github.com/colmap/colmap), as pycolmap | BSD-3-Clause |
 | Python packages, among them PyTorch and NVIDIA's CUDA libraries | those of their publishers |

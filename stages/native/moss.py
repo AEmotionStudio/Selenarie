@@ -30,7 +30,7 @@ class Norm(nn.RMSNorm):
         super().__init__(size, eps=1e-6)
 
     def forward(self, x):
-        return F.rms_norm(x, self.normalized_shape, self.weight + 1, self.eps)
+        return F.rms_norm(x, self.normalized_shape, self.weight.to(x.dtype) + 1, self.eps)
 
 
 # --- The reader: Qwen3.5 9B. Three of four layers have a memory they rewrite word by word, the fourth looks back at all ---
