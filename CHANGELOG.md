@@ -16,7 +16,8 @@ Models marked *non-commercial* are not for commercial use, and mostly neither is
 
 - **Splats and cut-outs no longer need ComfyUI.** Idol, TripoSplat and BiRefNet now run in Selenarie itself. The same photo and seed give nearly the same splat as before, in about the same time, and a splat asks for 5 GB on the graphics card instead of 7. The small start no longer downloads ComfyUI and takes about 10 GB. What still used a private ComfyUI then: drawing, and movements in words. (`8c987b6`)
 - **FLUX.2 klein 4B no longer needs ComfyUI** either. It draws from a description in about 11 seconds instead of 21, and the other sides of a person, with nearly the same pictures for a seed. At the usual picture size it asks for 6.5 GB on the graphics card instead of 9.5. (`dca3900`)
-- **MOSS-Image no longer needs ComfyUI** either. Pictures for a seed are nearly the same, and at the usual size it asks for 7 GB on the graphics card instead of 9.5. It is slower than before: about 60 seconds for a picture instead of 40. Qwen-Image 2.1 and movements in words still use the private ComfyUI, which is downloaded with the first of them. (`7e12b51`)
+- **MOSS-Image no longer needs ComfyUI** either. Pictures for a seed are nearly the same, and at the usual size it asks for 7 GB on the graphics card instead of 9.5. It is slower than before: about 60 seconds for a picture instead of 40. (`7e12b51`)
+- **Movements in words (Wan 2.2) no longer need ComfyUI** either. Five seconds take about 95 seconds, a little longer than before. The video asks for about 4 GB on the graphics card instead of 7; finding the movement in it needs more, as before. For the same seed the movement is much the same, not every frame. Only Qwen-Image 2.1 still uses the private ComfyUI, which is downloaded with it. (`21b3012`)
 - **Selenarie has a Python environment of its own**, apart from ComfyUI's. After an update, press Update under Models once. (`8c987b6`)
 - **Models you already have are found more often:** in ComfyUI's older folder names (`unet`, `clip`), in linked folders and in subfolders. The search runs at every start, and whenever you open Models. (`8c987b6`)
 - **The README's pictures and film are no longer in the repository** but in the release [assets-v1](https://github.com/AEmotionStudio/Selenarie/releases/tag/assets-v1), which makes the download smaller. (`8e6b6f6`)
@@ -25,6 +26,7 @@ Models marked *non-commercial* are not for commercial use, and mostly neither is
 
 - **Selenarie did not start** after its folder was moved, when only the small start was installed. (`8c987b6`)
 - **A models folder on a disk that is not connected** no longer stops the start without a word; there is a warning now. (`8c987b6`)
+- **MOSS-Image misread some words of a description** in the first version without ComfyUI (`7e12b51`), because numbers were rounded too early. (`21b3012`)
 - **A damaged model file is named**, instead of a long error from the program that read it. (`8c987b6`)
 - **A job started in the terminal could wait for ever** after it had finished, when its last message came before the queue was empty. (`e37aa91`)
 - **Places that came out bent or could not be made.** COLMAP begins with two pictures picked partly by chance, and an unlucky pair spoiled the whole place. It now begins again when the pictures fit badly, up to five times, and keeps the best attempt. (`e37aa91`)
