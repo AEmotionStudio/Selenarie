@@ -276,3 +276,34 @@ def test_a_place_made_at_once(tmp_path, monkeypatch):
         assert np.allclose(dots, splat.points(), atol=1e-4)
     assert "f_rest_8" in splat.names and abs(np.percentile(splat.points()[:, 1], 2)) < 0.1
     assert not (tmp_path / "place/_work").exists()
+
+
+def test_an_unlucky_start_is_tried_again():
+    class Model:
+        def __init__(self, count, error):
+            self.count, self.error = count, error
+
+        def num_reg_images(self):
+            return self.count
+
+        def compute_mean_reprojection_error(self):
+            return self.error
+
+    def attempts(*results, total=100):
+        seeds = []
+
+        def fit_together(seed):
+            seeds.append(seed)
+            return results[seed] and Model(*results[seed])
+
+        best = cameras.best_fit(fit_together, total)
+        return best and (best.count, best.error), len(seeds)
+
+    assert attempts((100, 0.4)) == ((100, 0.4), 1)
+    assert attempts((2, 0.4), None, (97, 0.5)) == ((97, 0.5), 3)  # stuck twice
+    assert attempts((100, 1.0), (98, 0.4)) == ((98, 0.4), 2)  # a bent place
+    assert attempts((100, 1.0), (60, 0.4)) == ((60, 0.4), 2)  # better half of the way than a bent one
+    assert attempts((100, 1.0), (98, 0.9), (100, 1.2)) == ((98, 0.9), 3)  # shaky pictures: it has to do
+    assert attempts((7, 0.4), (12, 0.4), total=12) == ((12, 0.4), 2)  # half of them, but too few for a place
+    assert attempts((40, 0.4), (30, 0.3), (41, 0.5)) == ((40, 0.4), 3)  # some pictures do not belong
+    assert attempts(None, None, None, None, None) == (None, cameras.ATTEMPTS)

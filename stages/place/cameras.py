@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import os
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
 FEWEST = 8  # pictures that must fit together to make a place
+ATTEMPTS = 5  # at fitting them together,
+ENOUGH = 3  # and as soon as there is something to go on
+GOOD_FIT = 0.8  # pixels: how far the points may lie from where the pictures show them, on average
 EYES = 1.5  # metres: how high above the floor a camera is held. Photos do not say how large a place is.
 FEATURES = 4096
 LEVEL = 0.5  # how much of a photo's tilt is left on the way through the place
@@ -25,7 +29,7 @@ class Found:
     seen: list[tuple[np.ndarray, np.ndarray]]  # for each picture: pixels, and the points they show
 
 
-def find(pictures: Path, work: Path, in_order: bool, tell) -> Found:
+def find(pictures: Path, work: Path, in_order: bool, seed: int, tell) -> Found:
     import pycolmap
 
     pycolmap.logging.minloglevel = 2
@@ -45,22 +49,51 @@ def find(pictures: Path, work: Path, in_order: bool, tell) -> Found:
         pycolmap.match_sequential(database, matching_options=matching, pairing_options=pairing)
     else:
         pycolmap.match_exhaustive(database, matching_options=matching)
-    placed = [0]
+    sparse = work / "sparse"
 
-    def one_more() -> None:
-        placed[0] += 1
-        tell("place", 0.3 + 0.1 * min(1.0, placed[0] / total), f"Finding where they were taken: {min(placed[0], total)} of {total}")
+    def fit_together(attempt: int):
+        placed = [0]
 
-    (work / "sparse").mkdir()
-    models = pycolmap.incremental_mapping(database, pictures, work / "sparse", next_image_callback=one_more)
-    best = max(models.values(), key=lambda m: m.num_reg_images(), default=None)
+        def one_more() -> None:
+            placed[0] += 1
+            again = "" if attempt == 0 else f", attempt {attempt + 1}"
+            tell("place", 0.3 + 0.1 * min(1.0, placed[0] / total), f"Finding where they were taken: {min(placed[0], total)} of {total}{again}")
+
+        shutil.rmtree(sparse, ignore_errors=True)
+        sparse.mkdir()
+        options = pycolmap.IncrementalPipelineOptions()
+        options.random_seed = (seed * ATTEMPTS + attempt) % 2**31
+        models = pycolmap.incremental_mapping(database, pictures, sparse, options=options, next_image_callback=one_more)
+        return max(models.values(), key=lambda m: m.num_reg_images(), default=None)
+
+    best = best_fit(fit_together, total)
     if best is None or best.num_reg_images() < FEWEST:
         raise SystemExit("place: the pictures could not be fitted together. Take more of them, each showing at least half of what the one before shows, "
                          "while moving sideways and not only turning on the spot. Bare walls, mirrors and blur make it harder. Or have the place made at once, "
                          "which works from few photos too.")
-    best.write(work / "sparse")
-    pycolmap.undistort_images(work / "even", work / "sparse", pictures)
+    shutil.rmtree(sparse)
+    sparse.mkdir()
+    best.write(sparse)
+    pycolmap.undistort_images(work / "even", sparse, pictures)
     return read(work / "even")
+
+
+def best_fit(fit_together, total: int):
+    """COLMAP begins with two pictures picked partly by chance. From an unlucky pair it gets no further, or it takes the
+    lens for a much wider one and bends the whole place; for someone who walks straight ahead that was every second time.
+    So it begins again when few pictures found their place or they fit badly, and the best attempt counts."""
+    best, placed, error = None, 0, 0.0
+    for attempt in range(ATTEMPTS):
+        found = fit_together(attempt)
+        if found is not None:
+            count, off = found.num_reg_images(), found.compute_mean_reprojection_error()
+            if count >= FEWEST and 2 * count >= total and off <= GOOD_FIT:
+                return found
+            if count > 1.1 * placed or (count >= 0.9 * placed and off < error):
+                best, placed, error = found, count, off
+        if placed >= FEWEST and attempt + 1 >= ENOUGH:
+            break
+    return best
 
 
 def read(folder: Path) -> Found:

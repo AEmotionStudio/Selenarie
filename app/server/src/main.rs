@@ -279,7 +279,8 @@ async fn follow(hub: &Arc<Hub>, id: &str, start: impl FnOnce() -> Result<(), Str
             _ = tick.tick() => {
                 watcher.sample(&hub.root).await;
                 term::status(watcher.status(hub, None));
-                interrupted
+                // The last message comes a moment before the queue is empty, and no other follows.
+                true
             }
             _ = stop.asked(), if !interrupted => {
                 interrupted = true;
@@ -291,6 +292,15 @@ async fn follow(hub: &Arc<Hub>, id: &str, start: impl FnOnce() -> Result<(), Str
         let Some(job) = hub.get(id).filter(|_| check) else { continue };
         if job.status.is_active() || !hub.is_idle() {
             continue;
+        }
+        // Everything has been said by now, but perhaps not all of it was read.
+        loop {
+            use tokio::sync::broadcast::error::TryRecvError;
+            match events.try_recv() {
+                Ok(text) => watcher.message(&text, hub).iter().for_each(|l| term::log(l)),
+                Err(TryRecvError::Lagged(_)) => watcher.resync(hub).iter().for_each(|l| term::log(l)),
+                Err(_) => break,
+            }
         }
         term::clear_status();
         let dir = hub.root.join("jobs").join(id);

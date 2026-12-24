@@ -1999,6 +1999,24 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn the_terminal_notices_that_its_job_is_over() {
+        let hub = hub("follow");
+        let id = job(&hub);
+        hub.lock().jobs.get_mut(&id).unwrap().status = Status::Done;
+        // The last message has gone out, but the queue is not marked as empty until a moment later, without another message.
+        let cancel = Arc::new(Cancel { flag: AtomicBool::new(false), notify: Notify::new() });
+        hub.lock().running = Some((id.clone(), cancel));
+        let (later, root) = (hub.clone(), hub.root.clone());
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            later.lock().running = None;
+        });
+        let over = tokio::time::timeout(Duration::from_secs(10), crate::follow(&hub, &id, || Ok(()))).await;
+        assert!(over.expect("it waits for ever").is_ok());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn a_job_waits_for_room_on_the_disk() {
         let hub = hub("room");
         let id = job(&hub);

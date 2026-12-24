@@ -240,7 +240,7 @@ def main() -> None:
         return
     if given < cameras.FEWEST:
         raise SystemExit(f"place: {given} pictures are too few to be fitted. Choose \"at once\" as the way to make it, or take at least 20, better 50 to 150, that overlap")
-    found = cameras.find(pictures, work, bool(p["walk"]), stage.progress)
+    found = cameras.find(pictures, work, bool(p["walk"]), int(p["seed"]), stage.progress)
     left_out = given - len(found.files)
     stage.log(f"{len(found.files)} of {given} pictures placed, {len(found.points)} points")
     if left_out > 0.1 * given:
