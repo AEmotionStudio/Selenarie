@@ -11,11 +11,13 @@ from __future__ import annotations
 import math
 import re
 import subprocess
+import time
 from pathlib import Path
 
 import numpy as np
 
 TOOLS = Path(__file__).resolve().parent / "tools"
+STUCK = 20.0  # seconds without computing anything
 CONVERTER = TOOLS / "node_modules" / ".bin" / "splat-transform"
 TO_WORLD = np.array([-1.0, -1.0, 1.0], dtype=np.float32)
 AIR = 1.08  # a little room between the splat and the edge of the picture
@@ -39,15 +41,45 @@ def triple(values) -> str:
     return ",".join(number(v) for v in values)
 
 
+def _busy(pid: int) -> int:
+    """How long a process has been computing, in the system's ticks."""
+    try:
+        return sum(map(int, Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[11:13]))
+    except (OSError, ValueError):
+        return -1
+
+
+def _finished(command: list[str], timeout: float) -> subprocess.CompletedProcess | None:
+    """Runs it. None when it got stuck: Node.js very rarely waits for its own threads forever."""
+    with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as run:
+        end, before = time.monotonic() + timeout, None
+        try:
+            while True:
+                try:
+                    out, err = run.communicate(timeout=STUCK)
+                    return subprocess.CompletedProcess(command, run.returncode, out, err)
+                except subprocess.TimeoutExpired:
+                    if time.monotonic() > end:
+                        raise SystemExit(f"the splat converter did not finish within {timeout / 60:.0f} minutes") from None
+                now = _busy(run.pid)
+                if now == before and now >= 0:
+                    return None
+                before = now
+        finally:
+            run.kill()
+
+
 def convert(*args: str | Path, gpu: str | None = None, timeout: float = 900.0) -> str:
     """Run the converter; stops with its own message when it fails. Returns what it printed."""
     if not CONVERTER.exists():
         raise SystemExit("the splat converter is not installed; run scripts/setup-tools.sh")
     command = [str(CONVERTER), "-q", "-w", *(["-g", gpu] if gpu is not None else []), *map(str, args)]
-    try:
-        done = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        raise SystemExit(f"the splat converter did not finish within {timeout / 60:.0f} minutes") from None
+    for _ in range(3):
+        done = _finished(command, timeout)
+        if done:
+            break
+    else:
+        raise SystemExit("the splat converter stopped working three times in a row")
     if done.returncode:
         lines = [line.strip() for line in done.stderr.splitlines() if "Error:" in line] or [done.stderr.strip()[-300:]]
         raise SystemExit("the splat converter failed: " + lines[0].split("Error:", 1)[-1].strip())

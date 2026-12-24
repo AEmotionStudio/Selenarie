@@ -1,6 +1,7 @@
 import json
 import shutil
 import subprocess
+import sys
 import tomllib
 
 import numpy as np
@@ -275,3 +276,18 @@ def test_an_uncut_picture_is_refused(tmp_path):
     Image.new("RGBA", (80, 60), (200, 10, 10, 255)).save(tmp_path / "input/photo.png")
     with pytest.raises(SystemExit, match="no transparent background"):
         run(splat, tmp_path, "splat", {"image": "input/photo.png", "model": "idol"})
+
+
+def test_a_converter_that_got_stuck_is_started_again(tmp_path, monkeypatch):
+    tool, tries = tmp_path / "tool", tmp_path / "tries"
+    tool.write_text(f'#!/bin/sh\necho x >> "{tries}"\n[ $(wc -l < "{tries}") -ge "$3" ] && echo made && exit 0\nexec sleep 60\n')
+    tool.chmod(0o755)
+    monkeypatch.setattr(splatlib, "CONVERTER", tool)
+    monkeypatch.setattr(splatlib, "STUCK", 0.2)
+    assert splatlib.convert("2").strip() == "made" and len(tries.read_text().split()) == 2
+    tries.unlink()
+    with pytest.raises(SystemExit, match="three times"):
+        splatlib.convert("9")
+    # One that is busy is left alone.
+    tool.write_text(f"""#!/bin/sh\nexec "{sys.executable}" -c 'import time\nwhile time.process_time() < 1: pass\nprint("done")'\n""")
+    assert splatlib.convert("1").strip() == "done"
