@@ -516,9 +516,9 @@ fn by_side<'a>(models: impl Iterator<Item = &'a Model>) -> [(String, Vec<&'a Mod
 pub fn print_list(root: &Path, models: &[Model]) -> Result<(), String> {
     let accepted = Accepted::read(root)?.unwrap_or_default();
     for (heading, side) in by_side(models.iter()) {
-        println!("{heading}\n");
+        term::print(&format!("{heading}\n"));
         for m in side {
-            println!("{}\n", model_lines(root, &accepted, m, "  ").join("\n"));
+            term::print(&format!("{}\n", model_lines(root, &accepted, m, "  ").join("\n")));
         }
     }
     Ok(())

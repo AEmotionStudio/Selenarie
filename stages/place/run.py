@@ -162,7 +162,7 @@ def from_clip(stage: Stage) -> None:
     np.savez_compressed(stage.out_dir / "moments.npz", frame=frame, frames=len(frames), fps=float(fps))
     if facts.pop("thinned"):
         warnings.append("So much moves that its splats were made fewer and larger. For more detail raise Most splats, or take a shorter clip.")
-    way = clip.path(views, lenses, frames.shape[1:3], depth, whole)
+    way = clip.path(views, lenses, frames.shape[1:3], depth, whole, picture.width / picture.height)
     finish(stage, splat, way, picture, {"model": "neoverse", "photos": len(frames), "frames": len(frames), "fps": fps, **facts, "warning": " ".join(warnings) or None},
            {"moments": "moments.npz"})
 

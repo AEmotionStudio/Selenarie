@@ -10,6 +10,7 @@ reuse = true
 key = "splat"
 from = "finish"
 output = "splat"
+required = true
 
 [[inputs]]
 key = "motion"
@@ -53,6 +54,7 @@ key = "move"
 type = "string"
 default = "turntable"
 choices = ["turntable", "swing", "rise", "push in", "walk", "by hand"]
+needs = { "by hand" = "keys" }
 label = "Camera move"
 help = """
 turntable: once around it; repeats without a jump.
@@ -112,7 +114,7 @@ help = """
 square: 1:1.
 wide: 16:9.
 tall: 9:16, for phones.
-as filmed: like the video a moving scene was made from; otherwise wide."""
+as filmed: like the photos or the video a place was made from; otherwise wide."""
 
 [[settings]]
 key = "resolution"
@@ -135,7 +137,7 @@ png: single frames in a zip. Can be transparent."""
 
 [[settings]]
 key = "background"
-type = "string"
+type = "colour"
 default = "#101014"
 label = "Background"
 help = "A colour such as #101014, or the word transparent. An MP4 cannot be transparent."

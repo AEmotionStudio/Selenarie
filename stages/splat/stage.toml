@@ -9,6 +9,7 @@ command = [".venv/bin/python", "run.py"]
 key = "image"
 from = "cutout"
 output = "cutout"
+required = true
 
 [[inputs]]
 key = "sides"

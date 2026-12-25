@@ -1,7 +1,9 @@
 import json
+import math
 import sys
 
 import numpy as np
+import pytest
 from conftest import STAGES, load, make_splat
 from PIL import Image
 
@@ -59,9 +61,83 @@ def test_a_tilted_place_is_set_on_its_floor():
     lenses = np.broadcast_to([[800.0, 0, 400], [0, 800, 300], [0, 0, 1]], (40, 3, 3))
     way = cameras.path(moved, lenses, [600] * 40, cloud, matrix)
     assert 2 < len(way) <= 24 and np.allclose(way[0]["position"], at[0], atol=0.15)
-    assert way[0]["fov"] == cameras.WIDE  # the photos saw 41 degrees
+    assert all(29 < key["fov"] < 42 for key in way)  # the photos saw 41 degrees, which a wide film cuts to 32; none shows more of the ceiling
     for key in way:
         assert abs(key["position"][1] - 1.5) < 0.05 and np.linalg.norm(np.subtract(key["target"], key["position"])) > 0.4
+
+
+def test_a_walk_ahead_opens_the_view_as_more_is_known():
+    """Nothing beside the first pictures is known, so a wider view of them would have empty edges."""
+    eyes = np.column_stack([np.zeros(40), np.full(40, 1.5), -np.linspace(0, 12, 40)])
+    views = np.stack([looking(e, e + [0, 0, -1]) for e in eyes])
+    points = np.random.default_rng(6).uniform([-3, 0, -18], [3, 3, 0], (3000, 3))
+    lens = lambda wide, high, long: np.broadcast_to([[long, 0, wide / 2], [0, long, high / 2], [0, 0, 1.0]], (40, 3, 3))  # noqa: E731
+    fov = [key["fov"] for key in cameras.path(views, lens(1280, 720, 960.0), [720] * 40, points, np.eye(4))]  # 41 degrees
+    assert cameras.EDGE * 41 < fov[0] < 41.1 and fov[-1] == cameras.WIDE and all(b >= a - 0.01 and b - a < 4 for a, b in zip(fov, fov[1:]))
+    # Whatever the shape of the photos and of the film made from them, the film begins with no more than the first photo shows.
+    for wide, high in ((720, 1280), (1600, 1200), (1500, 1000), (1200, 1200)):
+        for long in (1156.0, 2200.0):
+            keys = cameras.path(views, lens(wide, high, long), [high] * 40, points, np.eye(4))
+            tall = np.tan(np.radians(keys[0]["fov"] / 2))
+            seen = np.array([tall * splatlib.film_shape(wide / high)[1] / (wide / 2 / long), tall / (high / 2 / long)])
+            assert 0.9 < seen.max() < 1.03, (wide, high, long, seen)
+    # An upright photo among the others makes no jump.
+    mixed = lens(1600, 1200, 1600.0).copy()
+    mixed[2:5, 0, 2] = 600
+    fov = [key["fov"] for key in cameras.path(views, mixed, [1600 if 2 <= i < 5 else 1200 for i in range(40)], points, np.eye(4))]
+    assert np.abs(np.diff(fov)).max() < 4
+
+
+def unseen(key: dict, aspect: float, views: np.ndarray, lenses: np.ndarray, away: float) -> float:
+    """The share of a film picture that no photo shows, for things at one distance."""
+    at, front = np.array(key["position"]), np.array(key["target"]) - key["position"]
+    front = front / np.linalg.norm(front)
+    right = np.cross(front, [0, 1.0, 0])
+    right /= np.linalg.norm(right)
+    tall, line = math.tan(math.radians(key["fov"] / 2)), np.linspace(-1, 1, 21)
+    x, y = (v.reshape(-1, 1) for v in np.meshgrid(line, line))
+    spots = at + away * (front + x * tall * aspect * right + y * tall * np.cross(right, front))
+    there = np.einsum("nij,kj->nki", views[:, :3, :3], spots) + views[:, None, :3, 3]
+    deep = np.maximum(there[..., 2:], 1e-6)
+    middle = lenses[:, None, [0, 1], [2, 2]]
+    inside = (there[..., 2] > 0) & (np.abs(there[..., :2] / deep * lenses[:, None, [0, 1], [0, 1]]) < middle).all(-1)
+    return 1 - inside.any(0).mean()
+
+
+@pytest.mark.parametrize("down, first", [(0, 1), (20, 1), (30, 1), (0, 2)])
+def test_a_walk_shows_nothing_that_was_not_photographed(down, first):
+    """Also with the camera held downwards, and when the first pictures were taken with a longer lens."""
+    eyes = np.column_stack([np.zeros(40), np.full(40, 1.5), -np.linspace(0, 6, 40)])
+    views = np.stack([looking(e, e + [0, -math.tan(math.radians(down)), -1]) for e in eyes])
+    points = np.random.default_rng(6).uniform([-3, 0, -12], [3, 3, 0], (3000, 3))
+    lenses = np.tile(np.array([[1156.0, 0, 800], [0, 1156, 600], [0, 0, 1]]), (40, 1, 1))
+    lenses[:10, [0, 1], [0, 1]] *= first
+    way = cameras.path(views, lenses, [1200] * 40, points, np.eye(4))
+    away = float(np.median(np.linalg.norm(points - eyes[0], axis=1)))
+    for key in (way[0], way[len(way) // 2], way[-1]):
+        for far in (0.5, 1, 2):
+            assert unseen(key, 16 / 9, views, lenses, far * away) < 0.05, (key, far)
+
+
+@pytest.mark.parametrize("size", [(1200, 1200), (1200, 1600), (900, 1600), (1600, 1200)])
+def test_a_film_wider_than_the_photos_has_no_empty_sides(tmp_path, size):
+    render = load("render")
+    Image.new("RGB", size).save(tmp_path / "first.jpg")
+    long, means = 1200.0, np.random.default_rng(7).uniform([-2, -2, 2], [2, 2, 8], (500, 3))
+    way = one.path(means, long, size, np.eye(4))
+    for aspect in (16 / 9, 1.0, 9 / 16):
+        tall = math.tan(math.radians(render.narrowed(way, tmp_path / "first.jpg", aspect)[0]["fov"] / 2))
+        assert max(tall * aspect / (size[0] / 2 / long), tall / (size[1] / 2 / long)) < 1, aspect
+
+
+def test_a_film_of_one_photo_shows_most_of_it():
+    means = np.random.default_rng(7).uniform([-2, -2, 2], [2, 2, 8], (500, 3))
+    for wide, high in ((1536, 864), (1600, 1200), (1200, 1200), (1200, 1600), (900, 1600)):
+        for times in (0.8, 2.4, 5.0):  # up to 180 mm, as on film
+            long = times * max(wide, high)
+            tall = math.tan(math.radians(one.path(means, long, (wide, high), np.eye(4))[0]["fov"] / 2))
+            seen = [tall * splatlib.film_shape(wide / high)[1] / (wide / 2 / long), tall / (high / 2 / long)]
+            assert 0.85 < max(seen) < 1, (wide, high, times, seen)
 
 
 def test_a_straight_walk_with_a_lowered_camera_stays_level():

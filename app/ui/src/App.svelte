@@ -135,7 +135,7 @@
   // How something is filmed unless the user says otherwise: a room from inside, a head from the front. It is laid under
   // the user's own settings and never put among them, so nothing of it stays behind for something else.
   const way = $derived<Params>(
-    asPlace ? { render: { move: "walk", seconds: 12, shape: asScene ? "as filmed" : "wide" } } : asFilmed ? { render: { shape: "tall" } } : asHead ? { render: { move: "swing" }, drive: { seconds: 20 } } : {},
+    asPlace ? { render: { move: "walk", seconds: 12, shape: "as filmed" } } : asFilmed ? { render: { shape: "tall" } } : asHead ? { render: { move: "swing" }, drive: { seconds: 20 } } : {},
   );
   // What is sent: with several photos of a person, or without a person, nothing is drawn.
   const asked = $derived.by((): Params => {

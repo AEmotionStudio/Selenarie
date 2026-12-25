@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+from splatlib import film_shape
 
 FEWEST = 8  # pictures that must fit together to make a place
 ATTEMPTS = 5  # at fitting them together,
@@ -16,7 +17,9 @@ GOOD_FIT = 0.8  # pixels: how far the points may lie from where the pictures sho
 EYES = 1.5  # metres: how high above the floor a camera is held. Photos do not say how large a place is.
 FEATURES = 4096
 LEVEL = 0.5  # how much of a photo's tilt is left on the way through the place
-WIDE = 50  # degrees: the least that is seen at once there
+EDGE = 0.95  # of what a photo shows is surely there, a little shaking left out
+SHOWN = 0.9  # of the edge of the view has to be in some picture
+WIDE = 50  # degrees: what is seen at once there, where the pictures cover that much
 
 
 @dataclass
@@ -145,14 +148,45 @@ def upright(views: np.ndarray, points: np.ndarray) -> np.ndarray:
     return out
 
 
+def covered(at: np.ndarray, ahead: np.ndarray, away: float, eyes_: np.ndarray, axes: np.ndarray, reach: np.ndarray) -> tuple[np.ndarray, bool]:
+    """How high the view may be at each position, in degrees, so that a film has no empty edges, and whether that was
+    possible everywhere: at the beginning of a way straight ahead no more is known than the first pictures show. ``reach`` is how far each picture sees to the
+    side and up, as tangents."""
+    shape = film_shape(float(reach[0, 0] / reach[0, 1]))[1]
+    # What a film can show of each picture. No position gets less than the nearest one, and none more than WIDE unless the pictures do.
+    own = np.degrees(2 * np.arctan(np.minimum(reach[:, 1], reach[:, 0] / shape)))
+    most = max(float(np.median(own)), WIDE)
+    line = np.linspace(-1, 1, 9)
+    edge = np.concatenate([np.column_stack([line, side + 0 * line]) for side in (-1, 1)] + [np.column_stack([side + 0 * line, line]) for side in (-1, 1)])
+    out, everywhere = [], True
+    for place, front in zip(at, ahead):
+        least = min(EDGE * float(own[np.linalg.norm(eyes_ - place, axis=1).argmin()]), WIDE)
+        right = np.cross(front, [0.0, 1.0, 0.0])
+        right /= max(float(np.linalg.norm(right)), 1e-6)
+        up = np.cross(right, front)
+        for fov in [*np.arange(most, least, -2.0), least]:
+            tall = np.tan(np.radians(fov / 2))
+            rays = front + np.outer(edge[:, 0] * tall * shape, right) + np.outer(edge[:, 1] * tall, up)
+            spots = place + np.concatenate([far * away * rays for far in (0.5, 1, 2)])
+            there = np.einsum("nij,nkj->nki", axes, spots[None] - eyes_[:, None])  # picture, spot, axis
+            deep = np.maximum(there[..., 2], 1e-6)
+            shown = (there[..., 2] > 0) & (np.abs(there[..., 0]) < deep * reach[:, :1]) & (np.abs(there[..., 1]) < deep * reach[:, 1:])
+            if shown.any(axis=0).reshape(3, -1).mean(axis=1).min() >= SHOWN:
+                out.append(float(fov))
+                break
+        else:
+            out.append(least)
+            everywhere = False
+    return np.array(out), everywhere
+
+
 def path(views: np.ndarray, lenses: np.ndarray, heights: list[int], points: np.ndarray, matrix: np.ndarray, most: int = 24) -> list[dict]:
     """Camera positions along the way the pictures were taken, for the viewer and the video. The first is the first picture."""
-    from scipy.ndimage import gaussian_filter1d
+    from scipy.ndimage import gaussian_filter1d, minimum_filter1d
 
     turn = matrix[:3, :3]
     scale = np.linalg.norm(turn[0])
     at, ahead = eyes(views) @ turn.T + matrix[:3, 3], views[:, 2, :3] @ turn.T / scale
-    fov = np.degrees(2 * np.arctan(np.array(heights) / 2 / lenses[:, 1, 1]))
     # Pictures that jump about are no way to walk; only the first stretch without a jump is one.
     steps = np.linalg.norm(np.diff(at, axis=0), axis=1)
     jumps = np.flatnonzero(steps > max(6 * float(np.median(steps)), 0.3)) if len(steps) else []
@@ -163,10 +197,17 @@ def path(views: np.ndarray, lenses: np.ndarray, heights: list[int], points: np.n
     far = np.linalg.norm(np.diff(at[:end], axis=0), axis=1)
     reached = np.concatenate([[0], np.cumsum(far + 0.1 * max(float(far.mean()), 1e-6))])
     even = np.linspace(0, reached[-1], min(most, end))
-    at, ahead, fov = (np.stack([np.interp(even, reached, row) for row in v[:end].T], axis=-1) for v in (at, ahead, fov[:, None]))
+    at, ahead = (np.stack([np.interp(even, reached, row) for row in v[:end].T], axis=-1) for v in (at, ahead))
     away = max(float(np.median(np.linalg.norm(points @ turn.T + matrix[:3, 3] - at[0], axis=1))), 0.5)
     # Photos are aimed at things, often downwards; someone who walks looks ahead, and sees more at once than a photo shows.
-    ahead[:, 1] *= LEVEL
-    ahead /= np.linalg.norm(ahead, axis=1, keepdims=True)
-    return [{"position": [round(float(v), 4) for v in p], "target": [round(float(v), 4) for v in p + min(away, 3.0) * a], "fov": round(float(np.clip(f[0], WIDE, 100)), 2)}
+    reach = np.column_stack([lenses[:, 0, 2] / lenses[:, 0, 0], np.array(heights) / 2 / lenses[:, 1, 1]])
+    aimed = ahead
+    for level in np.linspace(LEVEL, 1, 6):  # but no higher than the pictures show
+        ahead = aimed * [1, level, 1]
+        ahead /= np.linalg.norm(ahead, axis=1, keepdims=True)
+        wide, everywhere = covered(at, ahead, away, eyes(views) @ turn.T + matrix[:3, 3], views[:, :3, :3] @ turn.T / scale, reach)
+        if everywhere:
+            break
+    fov = gaussian_filter1d(minimum_filter1d(wide, 3, mode="nearest"), 1.0, mode="nearest")
+    return [{"position": [round(float(v), 4) for v in p], "target": [round(float(v), 4) for v in p + min(away, 3.0) * a], "fov": round(float(min(f, 100)), 2)}
             for p, a, f in zip(at, ahead, fov)]

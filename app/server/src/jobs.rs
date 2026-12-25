@@ -747,7 +747,6 @@ impl Hub {
         let (stage, key, model) = FOR_VIEWS;
         let chosen = params.get(stage).and_then(|p| p.get(key)).and_then(Value::as_str).is_some_and(|v| v != "auto");
         let film = params.get("render").cloned().unwrap_or_default();
-        let shape = if moves(&params) { "as filmed" } else { "wide" };
         let is_person = moves(&params) && params["place"].get("filmed").is_some_and(|f| f == "person");
         let mut set = |stage: &str, key: &str, value: Value| {
             if self.manifest(stage).is_some_and(|m| m.setting(key).is_some()) {
@@ -793,7 +792,7 @@ impl Hub {
                 set("render", "shape", "tall".into());
             }
         } else if kind == "place" && film.get("move").is_none_or(|m| m == "walk") {
-            for (key, value) in [("move", Value::from("walk")), ("seconds", 12.into()), ("shape", shape.into())] {
+            for (key, value) in [("move", Value::from("walk")), ("seconds", 12.into()), ("shape", "as filmed".into())] {
                 if film.get(key).is_none() && !(one && key == "seconds") {
                     set("render", key, value);
                 }
@@ -1019,12 +1018,20 @@ impl Hub {
         Ok(())
     }
 
-    /// Whether the files a stage reads from stages before the rerun's start are still there; Free space deletes the large ones.
+    /// Whether the files a stage reads from stages before the rerun's start are there: a job that waits for the user or
+    /// was stopped has not made all of them yet, and Free space deletes the large ones.
     fn has_inputs(&self, job: &Job, m: &Manifest, start: usize) -> Result<(), String> {
         let dir = self.root.join("jobs").join(&job.id);
         for input in &m.inputs {
             let (Some(from), Some(output)) = (&input.from, &input.output) else { continue };
             let Some(source) = self.manifests[..start].iter().find(|s| s.name == *from) else { continue };
+            if input.required && runs_in(job, source) && job.stages.get(from).is_none_or(|s| s.status != Status::Done && s.outputs.is_empty()) {
+                let checked = self.manifests.iter().find(|m| job.stages.get(&m.name).is_some_and(|s| s.status == Status::Review));
+                return Err(match checked {
+                    Some(waits) => format!("{} has to wait: the job is not finished. It stopped for you to check {}; go on with it first", m.title, waits.title),
+                    None => format!("{} has to wait: the job is not finished. Run it again from {} first", m.title, source.title),
+                });
+            }
             let Some(state) = job.stages.get(from).filter(|s| s.status == Status::Done && !s.skipped) else { continue };
             let gone = match state.outputs.get(output) {
                 Some(rel) => !dir.join(rel).is_file(),
@@ -2406,7 +2413,7 @@ mod tests {
         std::fs::remove_dir_all(stages.join("one")).unwrap();
         std::fs::remove_dir_all(stages.join("two")).unwrap();
         std::fs::remove_dir_all(stages.join("export")).unwrap();
-        let input = |from: &str| format!("[[inputs]]\nkey = \"{from}\"\nfrom = \"{from}\"\noutput = \"mesh\"\n");
+        let input = |from: &str| format!("[[inputs]]\nkey = \"{from}\"\nfrom = \"{from}\"\noutput = \"mesh\"\nrequired = true\n");
         let follow = "[[settings]]\nkey = \"follow\"\ntype = \"string\"\ndefault = \"film\"\nchoices = [\"film\", \"skeleton\", \"face\"]\n";
         let drive = "[pause]\nwhen = \"follow=film\"\n[[settings]]\nkey = \"source\"\ntype = \"string\"\ndefault = \"off\"\nchoices = [\"off\", \"words\", \"video\"]\n\
                      [[settings]]\nkey = \"video\"\ntype = \"path\"\nrole = \"video\"\n";
@@ -2587,6 +2594,10 @@ mod tests {
         hub.enqueue(&id, None, false).unwrap();
         let job = until(&hub, &id, |j| j.status == Status::Review).await;
         assert_eq!((job.stages["drive"].status, job.stages["motion"].status), (Status::Review, Status::Pending));
+        // Filming before there is a movement: refused at once, and the job goes on waiting.
+        let why = hub.rerun(&id, "render", &seed("render", 5)).unwrap_err();
+        let still = hub.get(&id).unwrap();
+        assert!(why.contains("go on with it first") && still.status == Status::Review && still.params == job.params, "{why}");
         hub.resume(&id).unwrap();
         until(&hub, &id, |j| j.status == Status::Done).await;
         // A cut by hand: the same driving video, so no second question.
@@ -2712,6 +2723,8 @@ mod tests {
             made.params.get("render").cloned().unwrap_or_default()
         };
         assert_eq!(film(serde_json::json!({"place": {"moving": true}}))["move"], "walk");
+        // An upright video gives an upright film; a wide one would show what nobody recorded.
+        assert_eq!(film(serde_json::json!({"place": {"moving": false}}))["shape"], "as filmed");
         let person = film(serde_json::json!({"place": {"moving": true, "filmed": "person"}}));
         assert!(person.get("move").is_none() && person["shape"] == "tall", "{person}");
         std::fs::remove_dir_all(&root).unwrap();

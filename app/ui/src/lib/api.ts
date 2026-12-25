@@ -4,11 +4,13 @@ export type Status = "pending" | "queued" | "running" | "done" | "review" | "fai
 
 export interface Setting {
   key: string;
-  type: "int" | "float" | "bool" | "path" | "string";
+  type: "int" | "float" | "bool" | "path" | "string" | "colour";
   default?: unknown;
   min?: number;
   max?: number;
   choices?: (string | number)[];
+  /** Choices that mean nothing without another setting of the stage. */
+  needs?: Record<string, string>;
   label?: string;
   help?: string;
   /** Set by the page in its own way; not in the settings form. */

@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from splatlib import film_shape
 
 STAGE_DIR = Path(__file__).resolve().parent
 CODE = STAGE_DIR / "vendor/ml-sharp/src"
@@ -104,8 +105,9 @@ def path(means: np.ndarray, lens: float, size: tuple[int, int], matrix: np.ndarr
     """A small round past the place of the photo, no further than one photo can bear. It begins and ends there."""
     near, far = (float(np.percentile(means[:, 2], q)) for q in (10, 50))
     wide, high = size
-    high *= float(np.clip(wide / high / (16 / 9), 0.6, 1))  # a film is wider than most photos, and beside a photo there is nothing
-    aside, fov = SWAY * near, float(np.clip(math.degrees(2 * math.atan(high / 2 / lens)) * 0.92, 20, 100))
+    high *= float(np.clip(wide / high / film_shape(wide / high)[1], 0.6, 1))  # a film is wider than most photos, and beside a photo there is nothing
+    fov = float(np.clip(math.degrees(2 * math.atan(high / 2 / lens)) * 0.92, 1, 100))
+    aside = near * min(SWAY, 0.7 * math.tan(math.radians(fov / 2)))  # through a long lens, near things soon leave the picture
     round_ = [(0, 0, 0), (-0.7, -0.1, 0.3), (-1, 0, 0.8), (0, 0.1, 1.4), (1, 0, 0.8), (0.7, -0.1, 0.3), (0, 0, 0)]
     place = lambda v: [round(float(x), 4) for x in matrix[:3, :3] @ np.array(v, dtype=float) + matrix[:3, 3]]  # noqa: E731
     return [{"position": place([aside * x, aside * y, aside * z]), "target": place([0, 0, far]), "fov": round(fov, 2)} for x, y, z in round_]

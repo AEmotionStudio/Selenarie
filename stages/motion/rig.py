@@ -28,6 +28,8 @@ NET_POINTS = 40_000
 JUMP = 100.0  # how much farther a link counts that leaves the surface
 APART = 2.0  # neighbours that part by this many times the way between their nodes only touch
 SOFTEN = 30  # rounds of evening out the weights along the net
+AGREE = 0.08  # of the size of the whole: how far apart the nodes of one splat may take it
+FRAMES = 24  # that are looked at for it
 NEAR = 8  # points of the net that a splat takes its weights from
 
 
@@ -144,6 +146,25 @@ def softened(weights: np.ndarray, pairs: np.ndarray, ease: np.ndarray) -> np.nda
     return weights
 
 
+def agreed(points: np.ndarray, weights: np.ndarray, turn: np.ndarray, shifts: np.ndarray, rest: np.ndarray, most: float) -> np.ndarray:
+    """The weights without the nodes that would take a point farther than ``most`` from where the others take it. Between
+    a hand and the thigh it hung beside, a mean of both would hang in the air. Nodes that lie farther apart than that
+    to begin with may part by as much again: a skirt that flares out is still one piece."""
+    heavy = np.argsort(-weights, axis=1)[:, :2 * INFLUENCES]
+    share = np.take_along_axis(weights, heavy, 1)
+    may = np.maximum(most, np.linalg.norm(rest[heavy][:, :, None] - rest[heavy][:, None], axis=3))
+    alike = np.ones((len(points), heavy.shape[1], heavy.shape[1]), dtype=bool)
+    for r, s in zip(turn, shifts):
+        there = np.einsum("nkij,nj->nki", r[heavy], points) + s[heavy]
+        for k in range(heavy.shape[1]):
+            alike[:, k] &= np.linalg.norm(there - there[:, k:k + 1], axis=2) <= may[:, k]
+    best = (alike * share[:, None]).sum(2).argmax(1)
+    share = share * alike[np.arange(len(points)), best]
+    out = np.zeros_like(weights)
+    np.put_along_axis(out, heavy, share / share.sum(1, keepdims=True), 1)
+    return out
+
+
 def handed_on(points: np.ndarray, net: np.ndarray, weights: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """(N, INFLUENCES) nodes and whole weights of all splats, blended from the points of the net around each."""
     tree, count = cKDTree(net), min(INFLUENCES, weights.shape[1])
@@ -190,6 +211,8 @@ def bind(points: np.ndarray, opacity: np.ndarray, positions: np.ndarray, rotatio
         felt[loose] += np.linalg.norm(np.ptp(net, axis=0)) / 4
         along = ways(net, pairs, felt, starts)
     weights = softened(shares(along), pairs, lengths / np.maximum(felt, 1e-9))
+    some = np.unique(np.linspace(0, len(turn) - 1, FRAMES).round().astype(int))
+    weights = agreed(net, weights, turn[some][:, used], shifts[some][:, used], rest[used], AGREE * float(np.ptp(rest, axis=0).max()))  # the nodes' size: stray splats lie far off
     joints, whole = handed_on(points, net, weights)
     return Rig(steady(quaternions(turn)), shifts, used[joints].astype(np.uint8), whole.astype(np.uint8))
 

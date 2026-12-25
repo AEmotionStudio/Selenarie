@@ -16,6 +16,7 @@ output = "frames"
 key = "splat"
 from = "finish"
 output = "splat"
+required = true
 
 [[outputs]]
 key = "tracked"

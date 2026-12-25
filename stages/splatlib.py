@@ -32,6 +32,11 @@ KINDS = {"char": "i1", "int8": "i1", "uchar": "u1", "uint8": "u1", "short": "<i2
 NEEDED = {"x", "y", "z", "f_dc_0", "f_dc_1", "f_dc_2", "scale_0", "scale_1", "scale_2", "rot_0", "rot_1", "rot_2", "rot_3"}
 
 
+def film_shape(aspect: float) -> tuple[str, float]:
+    """The shape of a film that suits pictures of this shape best, and how many times as wide as high it is."""
+    return ("wide", 16 / 9) if aspect > 1.2 else ("tall", 9 / 16) if aspect < 0.84 else ("square", 1.0)
+
+
 def number(value: float) -> str:
     """A number as the converter reads it: never in the 1e-05 form."""
     return f"{float(value):.6f}"

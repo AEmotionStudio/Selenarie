@@ -59,6 +59,44 @@ def test_the_rig(tmp_path):
         tracked.load(tmp_path / "b.motion")
 
 
+@pytest.mark.parametrize("degrees, stray", [(80, False), (20, True)])
+def test_nothing_hangs_between_a_hand_and_the_leg_it_leaves(degrees, stray):
+    """Two bars that touch; one swings away, the other stays. A stray splat far off changes nothing."""
+    rng = np.random.default_rng(1)
+    leg, arm = (rng.uniform([x, 0, -0.05], [x + 0.1, 1, 0.05], (6000, 3)) for x in (-0.1, 0.0))
+    points = np.concatenate([leg, arm, [[3, 1, 0]] * stray]) if stray else np.concatenate([leg, arm])
+    nodes = np.concatenate([leg[:40], arm[:40]])
+    positions, rotations = np.repeat(nodes[None], 12, 0), np.tile(np.eye(3), (12, 80, 1, 1))
+    pivot = np.array([0.05, 1, 0])
+    for t in range(12):
+        turn = Rotation.from_euler("z", degrees * t / 11, degrees=True).as_matrix()
+        rotations[t, 40:], positions[t, 40:] = turn, (nodes[40:] - pivot) @ turn.T + pivot
+    made = rigs.bind(points, np.full(len(points), 0.9), positions, rotations)
+    there = rigs.posed(made, points, 11)[0]
+    swung = (points - pivot) @ rotations[11, 40].T + pivot
+    off = np.minimum(np.linalg.norm(there - points, axis=1), np.linalg.norm(there - swung, axis=1))
+    low = points[:, 1] < 0.7
+    far, few = (0.1, 0.002) if degrees > 40 else (0.05, 0.02)
+    assert (off[low] > far).mean() < few, (off[low] > far).mean()
+
+
+def test_what_twists_stays_in_one_piece():
+    """A thick trunk turns its upper part by 90 degrees; its nodes part, but nothing tears."""
+    rng = np.random.default_rng(5)
+    round_, high = rng.uniform(0, 2 * np.pi, 24000), rng.uniform(0, 1, 24000)
+    points = np.column_stack([0.2 * np.cos(round_), high, 0.2 * np.sin(round_)])
+    nodes = points[:128]
+    share = np.clip((nodes[:, 1] - 0.35) / 0.3, 0, 1)
+    rotations = np.stack([Rotation.from_euler("y", 90 * t / 11 * share[:, None], degrees=True).as_matrix() for t in range(12)])
+    positions = np.einsum("tkij,kj->tki", rotations, nodes)
+    there = rigs.posed(rigs.bind(points, np.full(len(points), 0.9), positions, rotations), points, 11)[0]
+    from scipy.spatial import cKDTree
+
+    apart, near = cKDTree(points).query(points, k=7)
+    torn = np.linalg.norm(there[near[:, 1:]] - there[:, None], axis=2) - apart[:, 1:]
+    assert torn.max() < 0.15, torn.max()
+
+
 @pytest.mark.parametrize("splats, nodes", [(30, 3), (300, 1), (3000, 256)])
 def test_few_splats_and_nodes(splats, nodes):
     points = bar(splats)

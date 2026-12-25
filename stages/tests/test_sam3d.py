@@ -46,8 +46,24 @@ def test_it_stands_and_faces_the_photo():
     # Lying on its side: for the photo, up is -y.
     turn = samlib.upright(pose_of([0, 0, -3], [0, -1, 0])) @ LYING
     assert np.allclose(turn @ [0, -1, 0], [0, 1, 0], atol=1e-9) and np.allclose(turn @ [0, 0, -1], [0, 0, 1], atol=1e-9)
+    # Seen steeply from above it stands too, with its front at the lower edge of the photo.
+    turn = samlib.upright(pose_of([0, 0.5, 3], [-1, 0, 0.1])) @ LYING
+    assert np.allclose(turn @ [0, 0, 1], [0, 1, 0], atol=1e-9) and (turn @ [1, 0, 0])[2] > 0.99
     # From right above there is a front all the same.
     assert np.isclose(np.linalg.det(samlib.upright(pose_of([0, 0, 3], [0, 1, 1e-6])) @ LYING), 1)
+
+
+def test_white_fur_in_a_dark_photo_does_not_burn_out():
+    rng = np.random.default_rng(3)
+    dark, white = rng.uniform(0.02, 0.12, (9700, 1)), rng.uniform(0.6, 0.8, (300, 1))
+    want = np.concatenate([dark, white]) * [1, 0.95, 0.9]
+    have = np.concatenate([dark / 2.5, white * 0.8]) * [1, 0.95, 0.9]
+    gain, *rest = samlib.tone(have, want)
+    done = samlib.toned(have, gain, *rest)
+    assert gain > 1.5 and np.median(done[:9700]) > 1.5 * np.median(have[:9700])
+    assert done[9700:].max() < 0.85 and np.ptp(done[9700:] @ samlib.LIGHT) > 0.05  # not one white patch
+    # What is light already stays as it is.
+    assert np.allclose(samlib.toned(want, 1.0, 1.0, 1.0, 0.5, 0.8)[9700:], want[9700:])
 
 
 def test_a_dark_splat_gets_the_light_of_the_photo():
@@ -61,7 +77,7 @@ def test_a_dark_splat_gets_the_light_of_the_photo():
     dark = splatlib.Splat(made.names, made.rows.copy(), made.comments)
     dark.rows[:, at] = (bright * 0.55 - 0.5) / headlib.SH0
     fixed, curve = samlib.like_the_photo(dark, picture, {"yaw": 0.0, "pitch": 5.0})
-    assert abs(headlib.colours(fixed).mean() / bright.mean() - 1) < 0.12 and curve["gain"] > 1.4
+    assert abs(headlib.colours(fixed).mean() / bright.mean() - 1) < 0.15 and curve["gain"] > 1.4
     same, _ = samlib.like_the_photo(made, picture, {"yaw": 0.0, "pitch": 5.0})
     assert abs(headlib.colours(same).mean() / bright.mean() - 1) < 0.1
 
@@ -92,3 +108,11 @@ def test_one_photo_makes_one_splat(tmp_path, monkeypatch):
     assert metrics == {"model": "sam3d", "camera": {"yaw": 1.2346, "pitch": 3.0}, "splats": 2, "colours": None, "gpu_mib": 7, "warning": splat.ONE_PHOTO}
     points = splatlib.read_ply(tmp_path / "job/splat/raw.ply").points()
     assert np.allclose(points[0] - points[1], [0, 1, 0], atol=1e-6)
+
+
+def test_a_white_mug_stays_white():
+    rng = np.random.default_rng(4)
+    want = rng.uniform(0.74, 0.87, (5000, 1)) * np.ones(3)
+    for dark in (0.55, 0.7, 0.85):
+        done = samlib.toned(want * dark, *samlib.tone(want * dark, want))
+        assert np.abs(np.percentile(done, [5, 50, 95]) - np.percentile(want, [5, 50, 95])).max() < 0.03

@@ -14,6 +14,7 @@ import types
 from pathlib import Path
 
 import numpy as np
+from splatlib import film_shape
 
 STAGE_DIR = Path(__file__).resolve().parent
 CODE = STAGE_DIR / "vendor/NeoVerse"
@@ -482,22 +483,24 @@ def upright(means: np.ndarray, opacities: np.ndarray) -> np.ndarray:
     return one.upright(means * size, opacities) @ np.diag([size, size, size, 1.0])
 
 
-def path(views: np.ndarray, lenses: np.ndarray, size: tuple[int, int], depth: np.ndarray, matrix: np.ndarray) -> list[dict]:
+def path(views: np.ndarray, lenses: np.ndarray, size: tuple[int, int], depth: np.ndarray, matrix: np.ndarray, aspect: float | None = None) -> list[dict]:
     """The way of the camera that filmed the clip, one key about every quarter of a second, with a small round added.
-    The round shows the depth, and is no wider than a scene seen from one side can bear."""
+    The round shows the depth, and is no wider than a scene seen from one side can bear. ``aspect`` is the shape of the
+    clip itself, which the film gets; ``size`` is rounded for the model."""
     import math
 
     high, wide = size
     keys = np.unique(np.linspace(0, len(views) - 1, max(5, min(len(views), 24))).round().astype(int))
     near, far = float(np.percentile(depth, 10)), float(np.median(depth))
     # A film is wider than most clips, or taller than most upright ones, and beside a clip there is nothing.
-    tall = high * float(np.clip(wide / high / (16 / 9 if wide >= high else 9 / 16), 0.6, 1))
-    fov = float(np.clip(math.degrees(2 * math.atan(tall / 2 / float(np.median(lenses[:, 1, 1])))) * 0.92, 20, 100))
+    tall = high * float(np.clip(wide / high / film_shape(aspect or wide / high)[1], 0.6, 1))
+    fov = float(np.clip(math.degrees(2 * math.atan(tall / 2 / float(np.median(lenses[:, 1, 1])))) * 0.92, 1, 100))
+    sway = near * min(SWAY, 0.7 * math.tan(math.radians(fov / 2)))  # through a long lens, near things soon leave the picture
     place = lambda v: [round(float(x), 4) for x in matrix[:3, :3] @ v + matrix[:3, 3]]  # noqa: E731
     out = []
     for t in keys:
         a = 2 * math.pi * t / (len(views) - 1)
         back = np.linalg.inv(views[t])
-        aside = SWAY * near * np.array([-math.sin(a), -0.1 * abs(math.sin(a)), (1 - math.cos(a)) / 2])
+        aside = sway * np.array([-math.sin(a), -0.1 * abs(math.sin(a)), (1 - math.cos(a)) / 2])
         out.append({"position": place(back[:3, :3] @ aside + back[:3, 3]), "target": place(back[:3, :3] @ [0, 0, far] + back[:3, 3]), "fov": round(fov, 2)})
     return out

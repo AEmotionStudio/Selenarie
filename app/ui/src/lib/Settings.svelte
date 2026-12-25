@@ -45,6 +45,13 @@
     }),
   );
 
+  /** What a choice still needs, such as camera positions that are only saved in the viewer once there is a splat. */
+  function missing(m: Manifest, s: Setting, choice: unknown): string | undefined {
+    const other = s.needs?.[String(choice)];
+    if (!other || all[m.name]?.[other]) return undefined;
+    return `Needs: ${m.settings.find((o) => o.key === other)?.label ?? other}`;
+  }
+
   // The first stage that cannot run, for whoever shows the start button.
   $effect(() => {
     cannot = gaps[0]?.title ?? "";
@@ -87,10 +94,11 @@
             >
               {#each s.choices as choice}
                 {@const why = blocked(m, s, choice, all[m.name])}
-                <option value={String(choice)} disabled={!!why} title={why}>{choice}{why ? " (not set up)" : ""}</option>
+                {@const lacks = missing(m, s, choice)}
+                <option value={String(choice)} disabled={!!why || !!lacks} title={why ?? lacks}>{choice}{why ? " (not set up)" : lacks ? " (later)" : ""}</option>
               {/each}
             </select>
-          {:else if s.type === "string"}
+          {:else if s.type === "string" || s.type === "colour"}
             <input {id} type="text" value={String(current(m.name, s))} onchange={(e) => set(m.name, s, e.currentTarget.value)} />
           {:else}
             <input

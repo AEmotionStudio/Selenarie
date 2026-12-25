@@ -20,6 +20,9 @@ pub struct Setting {
     pub max: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choices: Option<Vec<Value>>,
+    /// Choices that mean nothing without another setting of the stage: `{ "by hand" = "keys" }`.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub needs: std::collections::BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -204,6 +207,9 @@ pub struct Input {
     pub from: Option<String>,
     #[serde(default)]
     pub output: Option<String>,
+    /// The stage cannot run without it, so a rerun is refused while it has not been made yet.
+    #[serde(default)]
+    pub required: bool,
     #[serde(flatten)]
     pub rest: Map<String, Value>,
 }
@@ -314,6 +320,11 @@ impl Manifest {
         }
         if m.switch.as_ref().is_some_and(|key| m.setting(key).is_none()) {
             return Err("switch must name a setting of the stage".into());
+        }
+        for s in &m.settings {
+            if let Some(other) = s.needs.values().find(|other| m.setting(other).is_none()) {
+                return Err(format!("setting {:?} needs an unknown setting {other:?}", s.key));
+            }
         }
         for r in &m.requires {
             let what = r.model.as_deref().unwrap_or(&r.name);
@@ -431,6 +442,10 @@ impl Manifest {
                     Some(p) if is_safe_relative(Path::new(p)) => {}
                     _ => return Err(bad("must be a path inside the job folder")),
                 },
+                "colour" => match value.as_str().map(str::trim) {
+                    Some(c) if is_colour(c) => {}
+                    _ => return Err(bad("must be a colour such as #101014, or the word transparent")),
+                },
                 _ => {
                     if !value.is_string() {
                         return Err(bad("must be text"));
@@ -454,10 +469,22 @@ impl Manifest {
                     return Err(bad("is not one of the allowed choices"));
                 }
             }
+            if let Some(other) = value.as_str().and_then(|v| spec.needs.get(v))
+                && given.get(other).and_then(Value::as_str).is_none_or(|v| v.trim().is_empty())
+            {
+                let label = self.setting(other).and_then(|s| s.label.as_deref()).unwrap_or(other);
+                return Err(bad(&format!("cannot be {value} without \"{label}\"")));
+            }
             out.insert(key.clone(), value.clone());
         }
         Ok(out)
     }
+}
+
+/// The same as `colour` in stages/render/run.py takes.
+fn is_colour(text: &str) -> bool {
+    let digits = text.strip_prefix('#').unwrap_or(text);
+    text.is_empty() || text.eq_ignore_ascii_case("transparent") || matches!(digits.len(), 3 | 6) && digits.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// True when one `files` entry of a requirement is on disk. Forms:
@@ -675,6 +702,33 @@ type = "bool"
         assert!(check(json!({"mesh": "../other/a.glb"})).is_err());
         assert!(check(json!({"mesh": "/etc/passwd"})).is_err());
         assert!(check(json!({"mesh": ""})).is_err());
+    }
+
+    #[test]
+    fn colours() {
+        for good in ["#101014", "fff", "#ABCdef", "Transparent", ""] {
+            assert!(is_colour(good), "{good}");
+        }
+        for bad in ["purple", "#12", "#1234567", "#ggg", "##fff", "é12"] {
+            assert!(!is_colour(bad), "{bad}");
+        }
+        let toml = SAMPLE.replacen("type = \"bool\"", "type = \"colour\"", 1);
+        let m = Manifest::parse(&toml, Path::new("/x/stages/demo")).unwrap();
+        let key = &m.settings.iter().find(|s| s.kind == "colour").unwrap().key;
+        assert!(m.validate(json!({key: "purple"}).as_object().unwrap()).unwrap_err().contains("must be a colour"));
+        assert!(m.validate(json!({key: "#fff"}).as_object().unwrap()).is_ok());
+    }
+
+    #[test]
+    fn choices_that_need_another_setting() {
+        let more = "[[settings]]\nkey = \"move\"\ntype = \"string\"\nchoices = [\"round\", \"by hand\"]\nneeds = { \"by hand\" = \"keys\" }\n[[settings]]\nkey = \"keys\"\ntype = \"string\"\nlabel = \"Saved positions\"\n";
+        let m = Manifest::parse(&format!("{SAMPLE}\n{more}"), Path::new("/x/stages/demo")).unwrap();
+        let check = |v: Value| m.validate(v.as_object().unwrap());
+        assert!(check(json!({"move": "round"})).is_ok() && check(json!({"move": "by hand", "keys": "[1]"})).is_ok());
+        for v in [json!({"move": "by hand"}), json!({"move": "by hand", "keys": " "})] {
+            assert!(check(v).unwrap_err().contains("Saved positions"));
+        }
+        assert!(Manifest::parse(&format!("{SAMPLE}\n{}", more.replace("= \"keys\" }", "= \"nope\" }")), Path::new("/x/stages/demo")).is_err());
     }
 
     #[test]

@@ -10,6 +10,7 @@ reuse = true
 key = "splat"
 from = "finish"
 output = "splat"
+required = true
 
 [[inputs]]
 key = "motion"

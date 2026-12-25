@@ -421,29 +421,29 @@ async fn run(cli: Cli) -> Result<ExitCode, String> {
                 let found = m.check_installed(&shelf);
                 let ready = m.program().exists() && found.iter().all(|f| f.ok() || !f.by_default);
                 let mark = if ready { term::green("✓") } else { term::red("✗ not set up") };
-                println!("{} {} {}\n  {}", term::accent(&m.name), term::bold(&format!("— {}", m.title)), mark, term::dim(&m.description));
+                term::print(&format!("{} {} {}\n  {}", term::accent(&m.name), term::bold(&format!("— {}", m.title)), mark, term::dim(&m.description)));
                 for f in &found {
                     let when = f.when.as_deref().map(|w| term::dim(&format!(" (when {w})"))).unwrap_or_default();
                     let state = if f.ok() { term::green("installed") } else { term::yellow(&format!("{} → {}", f.problem.as_deref().unwrap_or("missing"), f.setup.as_deref().unwrap_or("?"))) };
-                    println!("    {} {}{when}: {state}", term::magenta("model"), f.name);
+                    term::print(&format!("    {} {}{when}: {state}", term::magenta("model"), f.name));
                 }
                 for s in &m.settings {
                     let default = s.default.as_ref().map_or(String::new(), |d| format!(" (default {d})"));
-                    println!(
+                    term::print(&format!(
                         "    {} {}{}  {}",
                         term::cyan(&format!("{}.{}", m.name, s.key)),
                         term::dim(&format!("[{}]", s.kind)),
                         term::dim(&default),
                         s.label.as_deref().unwrap_or("")
-                    );
+                    ));
                 }
             }
         } else {
             for p in manifest::load_presets(&root, &manifests)? {
-                println!("{} {}\n  {}", term::accent(&p.name), term::bold(&format!("— {}", p.title)), term::dim(&p.description));
+                term::print(&format!("{} {}\n  {}", term::accent(&p.name), term::bold(&format!("— {}", p.title)), term::dim(&p.description)));
                 for (stage, settings) in &p.settings {
                     for (key, value) in settings.as_object().into_iter().flatten() {
-                        println!("    {} = {value}", term::cyan(&format!("{stage}.{key}")));
+                        term::print(&format!("    {} = {value}", term::cyan(&format!("{stage}.{key}"))));
                     }
                 }
             }
@@ -477,7 +477,7 @@ async fn run(cli: Cli) -> Result<ExitCode, String> {
                     Err(_) => {}
                 }
             }
-            println!("{} {}", term::green("Freed"), term::bytes(total));
+            term::print(&format!("{} {}", term::green("Freed"), term::bytes(total)));
             Ok(ExitCode::SUCCESS)
         }
         Cmd::Run { image, more, prompt, video, splat, place, name, preset, set, review } => {

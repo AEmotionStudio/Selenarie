@@ -231,7 +231,7 @@
   {#if !active && job.status !== "review" && job.status !== "pending"}
     {#if editing}
       <div class="edit">
-        <Settings stages={editable} bind:values={edited} given={{ drive: { source: job.params.drive?.source } }} prefix={`${job.id}-`} />
+        <Settings stages={editable} bind:values={edited} given={{ drive: { source: job.params.drive?.source }, render: { keys: job.params.render?.keys } }} prefix={`${job.id}-`} />
         {#if refused}<p class="error" role="alert">{refused}</p>{/if}
         <div class="actions">
           <button type="button" onclick={() => (editing = false)}>Close</button>

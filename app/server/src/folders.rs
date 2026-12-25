@@ -367,15 +367,15 @@ pub fn show(root: &Path, models: &[Model], place: Option<&str>) -> Result<(), St
         None => theirs(root),
     };
     match &theirs.place {
-        Some(place) => println!("{} {}", term::bold(&place.display().to_string()), term::dim(if theirs.chosen { "(chosen)" } else { "(found by itself)" })),
-        None => println!("No ComfyUI was found in the usual places. `scripts/studio.sh models folder <its folder>` names one."),
+        Some(place) => term::print(&format!("{} {}", term::bold(&place.display().to_string()), term::dim(if theirs.chosen { "(chosen)" } else { "(found by itself)" }))),
+        None => term::print("No ComfyUI was found in the usual places. `scripts/studio.sh models folder <its folder>` names one."),
     }
     if let Some(problem) = &theirs.problem {
-        println!("  {}", term::yellow(problem));
+        term::print(&format!("  {}", term::yellow(problem)));
     }
     let files = found(&theirs, models);
     if theirs.place.is_some() {
-        println!("  {}", if files.is_empty() { "None of the model files Selenarie uses are in it.".into() } else { format!("Used from there when Selenarie has no copy of its own: {}", files.into_iter().collect::<Vec<_>>().join(", ")) });
+        term::print(&format!("  {}", if files.is_empty() { "None of the model files Selenarie uses are in it.".into() } else { format!("Used from there when Selenarie has no copy of its own: {}", files.into_iter().collect::<Vec<_>>().join(", ")) }));
     }
     Ok(())
 }

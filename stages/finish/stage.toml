@@ -9,6 +9,7 @@ command = [".venv/bin/python", "run.py"]
 key = "splat"
 from = "splat"
 output = "splat"
+required = true
 
 [[inputs]]
 key = "splat"

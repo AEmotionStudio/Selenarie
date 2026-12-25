@@ -23,7 +23,7 @@ import numpy as np
 
 STAGE_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(STAGE_DIR.parent))
-from splatlib import TOOLS, camera_at, convert, fitting_distance, graphics_card, graphics_card_name, number, read_ply, write_ply  # noqa: E402
+from splatlib import TOOLS, camera_at, convert, film_shape, fitting_distance, graphics_card, graphics_card_name, number, read_ply, write_ply  # noqa: E402
 from stagelib import Stage  # noqa: E402
 
 SHAPES = {"square": (1.0, 1.0), "wide": (16 / 9, 1.0), "tall": (1.0, 16 / 9)}
@@ -31,13 +31,22 @@ ENDINGS = {"mp4": "mp4", "webm": "webm", "prores": "mov"}
 MOST_KEYS = 100
 
 
+def narrowed(way: list[dict], picture: Path, aspect: float) -> list[dict]:
+    """The way through a place for a film of another shape than its pictures: a wider one shows less above and below,
+    because beside the pictures there is nothing."""
+    from PIL import Image
+
+    with Image.open(picture) as opened:
+        less = min(1.0, film_shape(opened.width / opened.height)[1] / aspect)
+    return [{**k, "fov": math.degrees(2 * math.atan(math.tan(math.radians(k["fov"] / 2)) * less))} for k in way]
+
+
 def shape_of(picture: Path) -> str:
     """The shape of a film that suits this picture best."""
     from PIL import Image
 
     with Image.open(picture) as opened:
-        aspect = opened.width / opened.height
-    return "wide" if aspect > 1.2 else "tall" if aspect < 0.84 else "square"
+        return film_shape(opened.width / opened.height)[0]
 
 
 def frame_size(shape: str, shorter: int) -> tuple[int, int]:
@@ -197,8 +206,8 @@ def main() -> None:
 
     made = stage.previous_result("finish")["outputs"]
     splat, about = stage.job_path(made["splat"]), json.loads(stage.job_path(made["about"]).read_text())
+    first = (stage.optional_result("place") or {"outputs": {}})["outputs"].get("first")
     if p["shape"] == "as filmed":
-        first = (stage.optional_result("place") or {"outputs": {}})["outputs"].get("first")
         p = {**p, "shape": shape_of(stage.job_path(first)) if first else "wide"}
     width, height = frame_size(p["shape"], int(p["resolution"]))
     back = colour(p["background"])
@@ -240,6 +249,8 @@ def main() -> None:
         p = {**p, "move": "turntable"}
         absent = "Only a place has a way to walk through, so this is a turntable."
         warning = f"{warning} {absent}" if warning else absent
+    if p["move"] == "walk" and first:
+        about = {**about, "path": narrowed(about["path"], stage.job_path(first), width / height)}
     track = camera_track(p, about, width / height)
     folder = stage.out_dir / "_frames"
     shutil.rmtree(folder, ignore_errors=True)
