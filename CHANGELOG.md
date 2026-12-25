@@ -31,6 +31,15 @@ Models marked *non-commercial* are not for commercial use, and mostly neither is
 - **A damaged model file is named**, instead of a long error from the program that read it. (`8c987b6`)
 - **A job started in the terminal could wait for ever** after it had finished, when its last message came before the queue was empty. (`e37aa91`)
 - **Places that came out bent or could not be made.** COLMAP begins with two pictures picked partly by chance, and an unlucky pair spoiled the whole place. It now begins again when the pictures fit badly, up to five times, and keeps the best attempt. (`e37aa91`)
+- **Films of places had ragged, empty edges**, most of all at the start of a walk. The camera now never shows more than the pictures cover, also when they were held tilted down, were zoomed in or were taken with a long lens, and in a film wider than they are. (`33d123f`)
+- **Films of places have the shape of your photos or video** unless you choose another. They were always wide before, also for upright pictures. (`33d123f`)
+- **Crumbs hung in the air** between a hand and the leg it had rested on when a splat was made to move. (`33d123f`)
+- **White fur burned out** when SAM 3D Objects made a splat from a dark photo. (`33d123f`)
+- **Animals photographed from above fell over** with SAM 3D Objects. (`33d123f`)
+- **A step could be run again before its splat existed**, which failed and ended a job that was waiting to be checked. This is refused now, and says what to do first. (`33d123f`)
+- **The camera move "by hand" without saved positions** failed only after the splat had been made. It is now offered once there are positions. (`33d123f`)
+- **A background colour that is none** is refused at once and no longer when the film is made. (`33d123f`)
+- **Lists in the terminal** ended with an error when they were cut short, as in `studio stages | head`. (`33d123f`)
 
 ## 2026-12-23
 
