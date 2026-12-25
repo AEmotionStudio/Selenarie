@@ -123,6 +123,15 @@ def camera_track(p: dict, about: dict, aspect: float) -> list[dict]:
     return [{"position": camera_at(y, x, distance * n, middle), "target": middle, "fov": fov} for y, x, n in zip(yaw, pitch, near)]
 
 
+def along(track: list[dict], way: np.ndarray, moments: list[list[float]]) -> tuple[list[dict], list[int]]:
+    """The camera goes along with someone who walks. ``track``: around the origin. ``way``: where they are in each frame of
+    the movement. Also the pictures after which the movement begins anew: there the camera jumps back with them."""
+    at = np.array(moments)[:, 1]
+    there = np.column_stack([np.interp(at, np.arange(len(way)), row) for row in way.T])
+    moved = [{**k, "position": (np.array(k["position"]) + p).tolist(), "target": (np.array(k["target"]) + p).tolist()} for k, p in zip(track, there)]
+    return moved, np.flatnonzero(np.diff(at) < -1.5 * np.median(np.abs(np.diff(at)))).tolist() if len(at) > 1 else []
+
+
 def film(stage: Stage, folder: Path, frames: int, draw: Callable[[], object]) -> None:
     """Draw the frames, reporting how many there are so far."""
     failed: list[BaseException] = []
@@ -251,7 +260,15 @@ def main() -> None:
         warning = f"{warning} {absent}" if warning else absent
     if p["move"] == "walk" and first:
         about = {**about, "path": narrowed(about["path"], stage.job_path(first), width / height)}
-    track = camera_track(p, about, width / height)
+    shutter, shown, cuts = 0.5 if p["blur"] else 0, None, []
+    if moving:
+        shown = movelib.moments(max(2, round(float(p["seconds"]) * int(p["fps"]))), int(p["fps"]), about["frames"], about["fps"], p["again"], shutter)
+    travels = moving and moving["metrics"].get("follow") == "skeleton" and moving.get("params", {}).get("place") == "travels"
+    if travels and p["move"] not in ("walk", "by hand"):
+        way, size = movelib.beside(read_ply(splat), movelib.load(movement)[0], about["fps"])
+        track, cuts = along(camera_track(p, {**about, "size": size.tolist(), "middle": [0.0, 0.0, 0.0]}, width / height), way, shown)
+    else:
+        track = camera_track(p, about, width / height)
     folder = stage.out_dir / "_frames"
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir()
@@ -267,9 +284,8 @@ def main() -> None:
     if moving:
         # A blurred picture is the mean of many, each with camera and splat where they are at that instant. Re-made
         # splats have nothing in between, so there each picture shows the nearest one and only the camera blurs.
-        shutter = 0.5 if p["blur"] else 0
         plan = {"width": width, "height": height, "near": float(near), "background": dict(zip("rgba", (*back, 1.0) if back else (0, 0, 0, 0))), "gpu": graphics_card_name(),
-                "track": track, "shutter": shutter, "moments": movelib.moments(len(track), int(p["fps"]), about["frames"], about["fps"], p["again"], shutter), "out": str(folder / "frame")}
+                "track": track, "cuts": cuts, "shutter": shutter, "moments": shown, "out": str(folder / "frame")}
         if p["version"] == "re-made" and remade:
             plan["pack"], plan["most"] = pack_of(stage.job_path(remade))
         else:

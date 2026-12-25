@@ -65,7 +65,7 @@ Choose **Person** on the page and give one to eight photos of the same person in
 - **Make it move** turns the person's joints, so limbs and face keep their shape. Say what the person does ("a person walks forward and waves"), which takes half a minute (Kimodo), or choose a video: the person then moves as whoever is in it, fingers included, in a minute or two (GEM-X). It can show anyone in any pose; the whole body should be in view.
 - Or choose **Video** and **Person** to make the person and the movement from the same video.
 - Clothes and hair go along stiffly, and a long skirt parts between the legs at large steps. The face does not move. **Just as filmed**, below, has both, but only the movement of the video.
-- *Walking* says whether the person walks on the spot or really goes somewhere.
+- *Walking* says whether the person walks on the spot or really goes somewhere. The camera of the film goes along with them; to see them cross the picture instead, plan the camera move by hand.
 - **LHM++ needs the body models SMPL-X and FLAME, which are for non-commercial research only, and so are the people made with it.** Its support files come as pickle files, which can run code when opened. The setup reads only the numbers in them and turns them into safetensors; nothing else is opened.
 
 ```sh

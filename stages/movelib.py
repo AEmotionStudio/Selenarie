@@ -12,8 +12,8 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "motion"))
-from rig import Moments, Rig, times  # noqa: E402
-from splatlib import Splat  # noqa: E402
+from rig import Moments, Rig, posed, times  # noqa: E402
+from splatlib import TO_WORLD, Splat, bounds  # noqa: E402
 from tracked import load  # noqa: E402, F401  for the stages
 
 BACK = np.array([1.0, -1.0, -1.0, -1.0])
@@ -62,6 +62,28 @@ def at_frame(splat: Splat, rig: Rig | Moments, t: float) -> Splat:
     rows[:, place] = points + 2 * np.cross(q[:, 1:], np.cross(q[:, 1:], points) + q[:, :1] * points) + 2 * times(d, q * BACK)[:, 1:]
     rows[:, spin] = times(q, splat.rows[:, spin].astype(np.float64))
     return Splat(splat.names, rows, splat.comments)
+
+
+def beside(splat: Splat, rig: Rig, rate: float) -> tuple[np.ndarray, np.ndarray]:
+    """For a camera that goes along with someone who walks: (frames, 3) where they are, in upright axes, and the size of
+    the box around that place that holds them at every moment. The way is smoothed, so that a camera on it does not sway
+    with every step, and its height stays the same, so that a jump is still seen as one."""
+    from scipy.ndimage import gaussian_filter1d
+
+    points, opacity = splat.points().astype(np.float64) * TO_WORLD, splat.opacity()
+    some = np.flatnonzero(opacity >= 0.5)
+    some = some if len(some) >= 100 else np.arange(len(points))
+    some = some[::max(1, len(some) // 5000)]
+    part = Rig(rig.turns, rig.shifts, rig.joints[some], rig.weights[some])
+    middles, boxes = [], []
+    for t in range(len(rig.turns)):
+        there = posed(part, points[some], t)[0] * TO_WORLD
+        middles.append(np.median(there, axis=0))
+        boxes.append(bounds(there, opacity[some]))
+    way, boxes = gaussian_filter1d(np.array(middles), 0.3 * rate, axis=0, mode="nearest"), np.array(boxes)
+    low, high = boxes[:, 0, 1].min(), boxes[:, 1, 1].max()
+    way[:, 1] = (low + high) / 2
+    return way, 2 * np.abs(boxes - way[:, None]).max(axis=(0, 1))
 
 
 def period(frames: int, rate: float, again: str) -> float:

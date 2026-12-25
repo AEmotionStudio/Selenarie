@@ -204,6 +204,38 @@ def test_a_moving_splat_is_filmed_with_room_and_to_its_end(tmp_path, drawn, move
     assert done["params"]["seconds"] == 1.0, "what the user chose stays"
 
 
+def test_the_camera_goes_along_with_who_walks(tmp_path, drawn):
+    """Four metres ahead with a little sway: as large as on the spot, always in the middle, and seen crossing only by hand."""
+    job(tmp_path, "tracked")
+    count = 300
+    ahead = np.linspace(0, 4, 48)
+    shifts = np.column_stack([0.03 * np.sin(np.arange(48) * 1.5), 0 * ahead, ahead])[:, None]
+    rig = Rig(np.tile([1.0, 0, 0, 0], (48, 1, 1)), shifts, np.zeros((count, 4), np.uint8), np.tile(np.array([255, 0, 0, 0], np.uint8), (count, 1)))
+    save(tmp_path / "motion/tracked.motion", rig, 16, [1, 1, 5], [0, 0, -2])
+    told = {"outputs": {"tracked": "motion/tracked.motion"}, "metrics": {"follow": "skeleton"}, "params": {"place": "travels"}}
+    (tmp_path / "motion/result.json").write_text(json.dumps(told))
+    # It stands on the floor and beside the middle, so that its axes cannot be mixed up unnoticed.
+    points = raw(splatlib.read_ply(tmp_path / "finish/splat.ply")) * [0.3, 1, 0.3] + [0.4, -0.6, 0]
+    splatlib.write_ply(tmp_path / "finish/splat.ply", coloured(points * splatlib.TO_WORLD))
+    run(render, tmp_path, "render", {"seconds": 6.0, "blur": True})
+    plan = drawn["film"]
+    largest = 0
+    for view, (_, at, _) in zip(plan["track"], plan["moments"], strict=True):
+        eye, target = np.array(view["position"]), np.array(view["target"])
+        there = (points + [np.interp(at, range(48), row) for row in shifts[:, 0].T]) * splatlib.TO_WORLD
+        look = (target - eye) / np.linalg.norm(target - eye)
+        right = np.cross(look, [0, 1, 0]) / np.linalg.norm(np.cross(look, [0, 1, 0]))
+        side, high = ((there - eye) @ v / ((there - eye) @ look) / np.tan(np.radians(view["fov"] / 2)) for v in (right, np.cross(right, look)))
+        assert max(abs(side).max(), abs(high).max()) < 1, at
+        largest = max(largest, abs(high).max())
+    assert largest > 0.6
+    assert plan["cuts"] == [89], "the movement begins anew once, and the camera jumps with it"
+    # Planned by hand, the camera stays where it was put.
+    keys = json.dumps([{"position": [i, 0.5, 3], "target": [0, 0, 0], "fov": 30} for i in range(3)])
+    run(render, tmp_path, "render", {"move": "by hand", "keys": keys, "seconds": 6.0})
+    assert drawn["film"]["track"][0]["position"] == [0, 0.5, 3] and drawn["film"]["cuts"] == []
+
+
 def test_endings_and_re_made_frames(tmp_path, drawn):
     job(tmp_path, "remade")
     done = run(render, tmp_path, "render", {"version": "re-made", "again": "stop at the end", "seconds": 1.0, "format": "png"})

@@ -8,6 +8,7 @@
 //                     the zip, and most is how many splats the largest has. Only one is in memory at a time.
 //                     The movement may also be a list of which splats are there in which frame: a scene that moves.
 //   track             a camera for every picture: position, target, fov
+//   cuts              the pictures after which the camera jumps, so that nothing is blurred across
 //   moments           for every picture the frame of the movement when the shutter opens, in its middle, when it closes
 //   shutter           0 for sharp pictures, or the part of a picture's time that is blurred together
 //   width, height, near, background {r g b a}, gpu (its name), out (pictures are called <out>.0000.png and so on)
@@ -256,7 +257,7 @@ const point = ([x, y, z]) => new Vec3(-x, -y, z);
 const mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
 function camera(at) {
   const t = Math.min(Math.max(at, 0), plan.track.length - 1), i = Math.min(Math.floor(t), Math.max(plan.track.length - 2, 0));
-  const a = plan.track[i], b = plan.track[Math.min(i + 1, plan.track.length - 1)], u = t - i;
+  const a = plan.track[i], b = plan.track[Math.min(i + 1, plan.track.length - 1)], u = plan.cuts?.includes(i) ? Math.round(t - i) : t - i;
   const fov = a.fov + (b.fov - a.fov) * u;
   return { projection: "pinhole", position: point(mix(a.position, b.position, u)), target: point(mix(a.target, b.target, u)), up: new Vec3(0, -1, 0),
     fovY: (fov * Math.PI) / 180, width, height, near: plan.near };

@@ -71,7 +71,7 @@ label = "Walking"
 help = """
 Only for a skeleton.
 on the spot: it walks as on a treadmill, which suits films, loops and games.
-travels: it really goes where the steps take it."""
+travels: it really goes where the steps take it. The camera of the film goes along, unless it is moved by hand."""
 
 [[settings]]
 key = "remade"
