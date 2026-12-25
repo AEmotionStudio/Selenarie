@@ -21,6 +21,7 @@ Models marked *non-commercial* are not for commercial use, and mostly neither is
 - **Qwen-Image 2.1 no longer needs ComfyUI, and with it nothing does.** It draws in about 25 seconds instead of 44, with nearly the same picture for a seed, and asks for 8.5 GB on the graphics card instead of 9.5. The 7 GB of programs that came with it are gone; if you have them, you can delete the folder `stages/comfy`. The larger version of the model with its Turbo LoRA is no longer taken instead of the Turbo file. (`679a23c`)
 - **Selenarie has a Python environment of its own**, apart from ComfyUI's. After an update, press Update under Models once. (`8c987b6`)
 - **Models you already have are found more often:** in ComfyUI's older folder names (`unet`, `clip`), in linked folders and in subfolders. The search runs at every start, and whenever you open Models. (`8c987b6`)
+- **The film's camera goes along with a person who really walks** (*Walking* set to *travels*), so they fill the picture. It used to show the whole way, with a small person in it. A camera move planned by hand stays where you put it. (`3c2c5bf`)
 - **The README's pictures and film are no longer in the repository** but in the release [assets-v1](https://github.com/AEmotionStudio/Selenarie/releases/tag/assets-v1), which makes the download smaller. (`8e6b6f6`)
 
 ### Fixed
