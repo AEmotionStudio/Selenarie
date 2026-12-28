@@ -49,7 +49,6 @@ main() {
   fi
   cd "$ROOT"
   source scripts/common.sh
-  source scripts/programs.sh
 
   local p missing
   missing=$(lacks_ours)

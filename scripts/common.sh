@@ -44,3 +44,6 @@ link() { # what is there, the name it gets
 
 # Large files are opened with a limit on the memory, so that a small computer does not freeze.
 capped() { "$ROOT/scripts/capped.sh" "$@"; }
+
+# uv, node and the others may be Selenarie's own.
+source "$ROOT/scripts/programs.sh"

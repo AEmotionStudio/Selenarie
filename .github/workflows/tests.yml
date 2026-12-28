@@ -66,6 +66,8 @@ jobs:
     container: ${{ matrix.system }}
     steps:
       - uses: actions/checkout@v4
+      - if: startsWith(matrix.system, 'fedora')
+        run: dnf install -y util-linux # for su
       - run: useradd --create-home person && chown -R person .
       - if: startsWith(matrix.system, 'arch')
         run: pacman -Sy

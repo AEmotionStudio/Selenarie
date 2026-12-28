@@ -2,7 +2,7 @@
 # nothing on the computer itself changes, and an own copy that is new enough is used. Read after setting ROOT.
 # shellcheck shell=bash
 OWN=$ROOT/.programs
-export PATH="$OWN/bin:$PATH"
+case :$PATH: in *":$OWN/bin:"*) ;; *) export PATH="$OWN/bin:$PATH" ;; esac
 if [ -x "$OWN/bin/cargo" ]; then export RUSTUP_HOME=$OWN/rustup CARGO_HOME=$OWN/cargo; fi
 
 # Is this version at least the other one?
