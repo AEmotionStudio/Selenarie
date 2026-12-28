@@ -12,7 +12,7 @@
 # DINOv2 comes as a pickle file, which can run code when it is opened. Only the numbers in it are read, once, and
 # written as safetensors; the original is deleted.
 set -euo pipefail
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 source "$ROOT/scripts/common.sh"
 STAGE=$ROOT/stages/recon
 PY=$STAGE/.venv/bin/python
@@ -61,4 +61,4 @@ save_file(torch.load(sys.argv[1], map_location="cpu", weights_only=True), sys.ar
 fi
 
 "$PY" -c 'import sys; sys.path.insert(0, sys.argv[1]); import maker; maker.prepare(); maker.Maker(); print("ReconViaGen is ready")' "$STAGE"
-"$ROOT/scripts/setup-done.sh" "$0" "$@"
+"$ROOT/scripts/setup/done.sh" "$0" "$@"

@@ -1,4 +1,4 @@
-"""Run by scripts/setup-zipsplat.sh: python zipsplat_files.py zipsplat.tar zipsplat.safetensors
+"""Run by scripts/setup/zipsplat.sh: python zipsplat_files.py zipsplat.tar zipsplat.safetensors
 
 Takes the numbers out of the pickle file ZipSplat comes in. The network that looks at the photos goes from 32 to 16 bits,
 in which it is used anyway; the part for cameras that are known already is left out."""

@@ -3,9 +3,9 @@
 # The one in vendor/wheels is for the RTX 20 to 50 series (and GTX 16) on Ubuntu 22.04 or anything as new. For other
 # cards it is built here, which needs NVIDIA's CUDA toolkit 13.
 #
-#   scripts/setup-gsplat.sh <the environment's python>
+#   scripts/setup/gsplat.sh <the environment's python>
 set -euo pipefail
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 PY=$1
 OWN=$ROOT/stages/motion/wheels
 

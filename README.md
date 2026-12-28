@@ -90,27 +90,27 @@ You can also open a splat you already have (PLY, SPZ, SOG, SPLAT or KSPLAT) to c
 
 - **Memory:** 32 GB is advised. 16 GB should be enough for photos and for drawing from a description.
 - **Disk space:** about 10 GB for the small start, which makes splats from photos. Each further thing takes between 6 and 57 GB; see [the list](docs/guide.md#disk-space).
-- **These programs:**
-
-  | Program | Version | Where from |
-  |---|---|---|
-  | git, curl, ffmpeg, a C compiler (gcc) | any | your system's package manager |
-  | [uv](https://docs.astral.sh/uv) | any recent one | its website; it also gets the right Python |
-  | [Node.js](https://nodejs.org) | 22.12 or newer | its website; Ubuntu 24.04's own is too old |
-  | [pnpm](https://pnpm.io) | 12 or newer | `npm install --global pnpm` |
-  | [Rust](https://rustup.rs) | 1.89 or newer | rustup; Ubuntu 24.04's own is too old |
+- **Nothing else.** The installer gets the programs Selenarie is built and run with (uv, Node.js, pnpm, Rust and ffmpeg) into Selenarie's own folder, about 1.4 GB, unless your computer has them already. Only when git, curl, a C compiler, xz or the Vulkan loader is missing does it ask for your password, to install those with your system's package manager (apt, dnf, pacman or zypper).
 
 ## Start
+
+Paste this line into a terminal:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/AEmotionStudio/Selenarie/main/install.sh | bash
+```
+
+It puts Selenarie into the folder `Selenarie` in your home folder and into your applications menu, and opens the page in your browser. From then on, start it from the menu. To read the script first, or to choose the folder yourself, get the folder and run it there:
 
 ```sh
 git clone https://github.com/AEmotionStudio/Selenarie.git
 cd Selenarie
-scripts/studio.sh         # builds the page and the server, and prints the link to open
+./install.sh
 ```
 
-When a program is missing, it says which. Open the link: the page works only on this computer, not from others on your network. The first time, it asks which models you want. **Small start** is already ticked; it is enough for splats from photos and has no licence to accept. Press **Save and download**, wait, then drop in a photo. Descriptions, people, heads, places and movement need more models, which you can add at any time under **Models**. Do you use ComfyUI? Selenarie also uses the model files you have there; see [the guide](docs/guide.md#models-you-already-have-in-comfyui). To stop Selenarie, press Ctrl-C in the terminal.
+The page works only on this computer, not from others on your network. The first time, it asks which models you want. **Small start** is already ticked; it is enough for splats from photos and has no licence to accept. Press **Save and download**, wait, then drop in a photo. Descriptions, people, heads, places and movement need more models, which you can add at any time under **Models**. Do you use ComfyUI? Selenarie also uses the model files you have there; see [the guide](docs/guide.md#models-you-already-have-in-comfyui). To stop Selenarie, close its terminal window or press Ctrl-C in it.
 
-Or stay in the terminal:
+Or work in the terminal, in that folder:
 
 ```sh
 scripts/studio.sh models                      # choose and download models; do this first
@@ -143,15 +143,15 @@ The page and `stages/models.toml` have the details; the publisher's own page is 
 
 ## Updating, moving and removing
 
-- **Update:** `git pull`, then start it again. When newer programs belong to your models, the page offers them under **Models**.
-- **Move:** stop it, move the whole folder, start it again.
-- **Remove:** everything is in this one folder: your splats in `jobs`, the models in `models`. Delete the folder and it is gone. Only uv, pnpm and Rust keep copies of what they downloaded in your home folder, which other projects may use too. `uv cache clean` deletes uv's, by far the largest.
+- **Update:** run the line above again, or `git pull` and `./install.sh` in the folder. When newer programs belong to your models, the page offers them under **Models**.
+- **Move:** stop it, move the whole folder, then start it once with `scripts/studio.sh` in its new place, which also corrects the entry in the menu.
+- **Remove:** everything is in this one folder: your splats in `jobs`, the models in `models`. Take it out of the menu with `scripts/menu.sh remove`, delete the folder, and it is gone. Only uv, pnpm and Rust keep copies of what they downloaded in your home folder, which other projects may use too. `uv cache clean` deletes uv's, by far the largest.
 
 ## Working on it
 
 - `app/server` (Rust) keeps the queue and serves the page, `app/ui` (Svelte) is the page.
 - `stages/<name>` holds one step each: `stage.toml` describes its settings, inputs and results, `run.py` does the work. The page and the command line are built from those descriptions.
-- `stages/models.toml` lists the models, with pinned versions and checksums.
+- `stages/models.toml` lists the models, with pinned versions and checksums. `scripts/setup` has one script for each family of models; the page runs it when you choose such a model, so nobody has to run them by hand.
 
 ```sh
 (cd app/server && cargo test && cargo clippy --all-targets -- -D warnings)

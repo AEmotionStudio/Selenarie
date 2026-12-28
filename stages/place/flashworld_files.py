@@ -1,4 +1,4 @@
-"""Run by scripts/setup-flashworld.sh: turns the files FlashWorld comes in into the smaller ones the place stage reads.
+"""Run by scripts/setup/flashworld.sh: turns the files FlashWorld comes in into the smaller ones the place stage reads.
 
     flashworld_files.py model.ckpt <folder>        the model, from 32 to 16 bits
     flashworld_files.py vae.safetensors <folder>   of Wan's picture model only the half that reads pictures

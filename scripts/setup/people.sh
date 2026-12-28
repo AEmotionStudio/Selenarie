@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Set up LHM++, which makes people from up to eight photos: its code, its own Python 3.10 environment and its weights.
-# With the argument "programs" it stops after the environment, which the talking heads (setup-face.sh) use as well.
+# With the argument "programs" it stops after the environment, which the talking heads (scripts/setup/face.sh) use as well.
 # Safe to re-run; finished steps are skipped, and a stopped download goes on where it was.
 #
 # What it fetches, and under which terms:
@@ -14,7 +14,7 @@
 # Everything compiled comes ready made. Two compiled modules that the released model
 # does not use are replaced by stages/people/stand-ins.
 set -euo pipefail
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 source "$ROOT/scripts/common.sh"
 STAGE=$ROOT/stages/people
 PY=$STAGE/.venv/bin/python
@@ -37,7 +37,7 @@ uv pip install --python "$PY" --constraint "$VERSIONS" "setuptools<75" numpy==1.
   jaxtyping==0.2.38 typeguard==2.13.3 loguru trimesh==4.4.9 iopath fvcore cumm ccimport addict rich ninja tqdm diffusers==0.32.0
 
 if [ "${1:-}" = programs ]; then
-  "$ROOT/scripts/setup-done.sh" "$0" "$@"
+  "$ROOT/scripts/setup/done.sh" "$0" "$@"
   exit 0
 fi
 
@@ -70,4 +70,4 @@ if [ -d "$MODELS/original" ]; then find "$MODELS/original" -type d -empty -delet
 link "$MODELS/pretrained_models" "$CODE/pretrained_models"
 
 (cd "$CODE" && PYTHONPATH="$CODE:$STAGE/stand-ins" "$PY" -c 'from core.models import model_dict; print("LHM++ is ready:", len(model_dict), "model classes")')
-"$ROOT/scripts/setup-done.sh" "$0" "$@"
+"$ROOT/scripts/setup/done.sh" "$0" "$@"

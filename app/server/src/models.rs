@@ -104,19 +104,19 @@ enum Setup {
     Done,
 }
 
-/// How far a setup script got on this computer, from the note that scripts/setup-done.sh writes as its last step.
+/// How far a setup script got on this computer, from the note that scripts/setup/done.sh writes as its last step.
 fn setup(root: &Path, command: &str) -> Setup {
     let mut words = command.split_whitespace();
     let script = words.next().unwrap_or_default();
     let name = Path::new(script).file_stem().and_then(|s| s.to_str()).unwrap_or_default().to_string();
-    if !name.starts_with("setup-") {
+    if Path::new(script).parent() != Some(Path::new("scripts/setup")) {
         return Setup::Done; // a helper that makes a file; the list of files covers it
     }
     let Ok(note) = std::fs::read(root.join("stages/.setup").join(format!("{name}{}", words.collect::<String>()))) else {
         return Setup::Unfinished;
     };
     let mut now = std::fs::read(root.join(script)).unwrap_or_default();
-    now.extend(std::fs::read(root.join(format!("scripts/versions/{}.txt", name.trim_start_matches("setup-")))).unwrap_or_default());
+    now.extend(std::fs::read(root.join(format!("scripts/versions/{}.txt", name))).unwrap_or_default());
     if now == note { Setup::Done } else { Setup::Outdated }
 }
 
@@ -584,8 +584,8 @@ fn accept(root: &Path, picked: Vec<Model>, adding: bool) -> Result<Vec<Model>, S
 /// Each with the space it takes in GB. What only some models need is named by the model itself (`env`).
 /// The small one comes first, so that a missing tool is known before the large download.
 const ENVIRONMENTS: [(&str, &str, f64); 2] = [
-    ("stages/tools/node_modules/.bin/splat-transform", "scripts/setup-tools.sh", 0.3),
-    ("stages/core/.venv/bin/python", "scripts/setup-core.sh", 6.0),
+    ("stages/tools/node_modules/.bin/splat-transform", "scripts/setup/tools.sh", 0.3),
+    ("stages/core/.venv/bin/python", "scripts/setup/core.sh", 6.0),
 ];
 
 /// The environment still to be made for this model, with its size in GB.
@@ -869,17 +869,18 @@ mod tests {
     #[test]
     fn a_setup_that_broke_off_or_changed_is_noticed() {
         let root = folder("setup", &[]);
+        std::fs::create_dir_all(root.join("scripts/setup")).unwrap();
         std::fs::create_dir_all(root.join("scripts/versions")).unwrap();
         std::fs::create_dir_all(root.join("stages/.setup")).unwrap();
-        std::fs::write(root.join("scripts/setup-a.sh"), "one").unwrap();
+        std::fs::write(root.join("scripts/setup/a.sh"), "one").unwrap();
         std::fs::write(root.join("scripts/versions/a.txt"), "two").unwrap();
-        assert_eq!(setup(&root, "scripts/setup-a.sh"), Setup::Unfinished);
-        std::fs::write(root.join("stages/.setup/setup-a"), "onetwo").unwrap();
-        assert_eq!(setup(&root, "scripts/setup-a.sh"), Setup::Done);
-        assert_eq!(setup(&root, "scripts/setup-a.sh --more"), Setup::Unfinished);
+        assert_eq!(setup(&root, "scripts/setup/a.sh"), Setup::Unfinished);
+        std::fs::write(root.join("stages/.setup/a"), "onetwo").unwrap();
+        assert_eq!(setup(&root, "scripts/setup/a.sh"), Setup::Done);
+        assert_eq!(setup(&root, "scripts/setup/a.sh --more"), Setup::Unfinished);
         assert_eq!(setup(&root, "some/python scripts/convert.py"), Setup::Done);
         std::fs::write(root.join("scripts/versions/a.txt"), "three").unwrap();
-        assert_eq!(setup(&root, "scripts/setup-a.sh"), Setup::Outdated);
+        assert_eq!(setup(&root, "scripts/setup/a.sh"), Setup::Outdated);
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -1054,11 +1055,11 @@ mod tests {
         }
         for m in &models {
             assert!(!m.step.is_empty(), "{} has no step", m.id);
-            for script in m.run.iter().filter_map(|c| c.split_whitespace().next()).filter(|s| s.starts_with("scripts/setup-")) {
+            for script in m.run.iter().filter_map(|c| c.split_whitespace().next()).filter(|s| s.starts_with("scripts/setup/")) {
                 // Without its note in stages/.setup a model never counts as installed.
                 let text = std::fs::read_to_string(root.join(script)).unwrap();
                 let ways_out = text.lines().filter(|l| l.trim() == "exit 0").count() + 1;
-                assert!(text.contains("stages/.setup") || text.matches("setup-done.sh\" \"$0\"").count() == ways_out, "{script} can end without leaving its note");
+                assert!(text.contains("stages/.setup") || text.matches("setup/done.sh\" \"$0\"").count() == ways_out, "{script} can end without leaving its note");
             }
             assert_eq!(m.instead.is_some(), m.asks(), "{}: `instead` is for non-commercial models", m.id);
             let family = with_needs(&models, &BTreeSet::from([m.id.clone()]));

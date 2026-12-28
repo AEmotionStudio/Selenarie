@@ -1,7 +1,7 @@
 """ActionMeshV2 on a 12 GB card: reads from a video how a splat moves, and makes a new splat for every frame.
 
 Its own pipeline keeps all models at hand. Here each is loaded, used and dropped before the next, so what
-has to fit is the largest one alone. The code and the weights come from scripts/setup-motion.sh and are under
+has to fit is the largest one alone. The code and the weights come from scripts/setup/motion.sh and are under
 the FAIR Noncommercial Research License, which covers the results too.
 
 Everything outside this file is in the axes of the splat file given, with y up.

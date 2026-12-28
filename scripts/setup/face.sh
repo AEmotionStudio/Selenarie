@@ -2,7 +2,7 @@
 # Set up talking heads (see stages/face): UIKA, which makes a head that can move its face from one to eight photos, and
 # what moves it: a video of a face, a recording of a voice, or words that are spoken for you.
 # Safe to re-run; finished steps are skipped, and a stopped download goes on where it was.
-# Needs the programs of LHM++ (scripts/setup-people.sh programs), in which UIKA runs.
+# Needs the programs of LHM++ (scripts/setup/people.sh programs), in which UIKA runs.
 #
 # What it fetches, and under which terms:
 #   UIKA, code and weights (4.9 GB)                MIT
@@ -18,7 +18,7 @@
 # Some of these come as pickle files, which can run code when they are opened. Only the numbers in them are read, once,
 # and written as safetensors; the originals are deleted.
 set -euo pipefail
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 source "$ROOT/scripts/common.sh"
 STAGE=$ROOT/stages/face
 PY=$STAGE/.venv/bin/python
@@ -28,7 +28,7 @@ CUDA=https://download.pytorch.org/whl/cu130
 UIKA=c539f41df842ff21faba49cd60e65e73774e8fbd
 
 if [ ! -x "$PEOPLE/.venv/bin/python" ]; then
-  echo "Run scripts/setup-people.sh programs first." >&2
+  echo "Run scripts/setup/people.sh programs first." >&2
   exit 1
 fi
 [ -x "$PY" ] || uv venv --python 3.12 "$STAGE/.venv"
@@ -82,4 +82,4 @@ fi
 rm -rf "${NEW:?}"
 
 "$PY" -c 'import kokoro, mediapipe, torch; print("Talking heads are ready.")'
-"$ROOT/scripts/setup-done.sh" "$0" "$@"
+"$ROOT/scripts/setup/done.sh" "$0" "$@"

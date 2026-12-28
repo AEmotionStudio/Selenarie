@@ -151,7 +151,7 @@ help = "Stops this stage with an error if it has not finished after this long."
 [[requires]]
 name = "Python environment"
 files = ["stages/core/.venv/bin/python"]
-setup = "scripts/setup-core.sh"
+setup = "scripts/setup/core.sh"
 
 [[requires]]
 model = "idol"

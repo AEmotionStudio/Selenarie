@@ -1,4 +1,4 @@
-# The versions the place stage was tested with. scripts/setup-place.sh installs these.
+# The versions the place stage was tested with. scripts/setup/place.sh installs these.
 diffusers==0.43.0
 einops==0.8.2
 jaxtyping==0.3.11

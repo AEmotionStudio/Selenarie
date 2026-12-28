@@ -1708,8 +1708,8 @@ impl Hub {
         let mut child = match cmd.spawn() {
             Ok(child) => child,
             Err(e) => {
-                let script = self.root.join("scripts").join(format!("setup-{}.sh", m.name));
-                let hint = if script.is_file() { format!("run scripts/setup-{}.sh first", m.name) } else { "has this stage been set up?".into() };
+                let script = self.root.join("scripts/setup").join(format!("{}.sh", m.name));
+                let hint = if script.is_file() { format!("run scripts/setup/{}.sh first", m.name) } else { "has this stage been set up?".into() };
                 return fail(self, format!("could not start {}: {e}; {hint}", program.display()));
             }
         };

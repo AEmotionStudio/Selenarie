@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Set up ZipSplat, which makes a place from a few photos at once. It runs in the environment of scripts/setup-place.sh.
+# Set up ZipSplat, which makes a place from a few photos at once. It runs in the environment of scripts/setup/place.sh.
 # Safe to re-run; finished steps are skipped, and a stopped download goes on where it was.
 #
 # What it fetches, and under which terms:
@@ -10,7 +10,7 @@
 # The weights come as a pickle file, which can run code when it is opened. Only the numbers in it are read, once, and
 # written as safetensors (3.3 GB); the original is deleted.
 set -euo pipefail
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 source "$ROOT/scripts/common.sh"
 PY=$ROOT/stages/place/.venv/bin/python
 CODE=$ROOT/stages/place/vendor/ZipSplat
@@ -19,7 +19,7 @@ OUT=$ROOT/models/place/zipsplat.safetensors
 URL=https://huggingface.co/veichta/zipsplat/resolve/35733db63a77d6b2b88389a5979383a3403abd84/zipsplat-da3g-504.tar
 SUM=85d28887dbaee3f2116cf464ab0a15053a40b2f88bff69aa09e7b0f6fda46fd4
 
-"$PY" -c 'import gsplat.csrc, einops, tqdm, triton, safetensors, plyfile' 2>/dev/null || "$ROOT/scripts/setup-place.sh"
+"$PY" -c 'import gsplat.csrc, einops, tqdm, triton, safetensors, plyfile' 2>/dev/null || "$ROOT/scripts/setup/place.sh"
 code https://github.com/cvg/ZipSplat "$COMMIT" "$CODE"
 mkdir -p "$(dirname "$OUT")"
 if [ ! -s "$OUT" ]; then
@@ -30,4 +30,4 @@ if [ ! -s "$OUT" ]; then
   rm "$OUT.tar"
 fi
 echo "ZipSplat is ready."
-"$ROOT/scripts/setup-done.sh" "$0" "$@"
+"$ROOT/scripts/setup/done.sh" "$0" "$@"

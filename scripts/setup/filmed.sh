@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Set up 4DAnyone, which turns a video of one person into a splat that moves as they did, clothes and hair included. It
-# runs in the environment of scripts/setup-place.sh, and needs GEM-X (scripts/setup-body.sh video) and BEN3
-# (scripts/setup-ben3.sh). Safe to re-run; finished steps are skipped, and a stopped download goes on where it was.
+# runs in the environment of scripts/setup/place.sh, and needs GEM-X (scripts/setup/body.sh video) and BEN3
+# (scripts/setup/ben3.sh). Safe to re-run; finished steps are skipped, and a stopped download goes on where it was.
 # It needs 28 GB of free disk space for a while and keeps 13 GB.
 #
 # What it fetches, and under which terms:
@@ -16,20 +16,20 @@
 # the half that is needed is written as safetensors; the original is deleted. Its body model SMPL-X and GVHMR, which
 # need a registration, are not used: GEM-X stands in for both.
 set -euo pipefail
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 source "$ROOT/scripts/common.sh"
 PY=$ROOT/stages/place/.venv/bin/python
 VENDOR=$ROOT/stages/place/vendor
 OUT=$ROOT/models/place/4danyone
 HF=https://huggingface.co/AntResearch/4DAnyone/resolve/4c80e87b805a5f8461cf339cdbe2fb4249e585aa/4danyone
 
-"$PY" -c 'import einops, gsplat.csrc, safetensors, scipy' 2>/dev/null || "$ROOT/scripts/setup-place.sh"
+"$PY" -c 'import einops, gsplat.csrc, safetensors, scipy' 2>/dev/null || "$ROOT/scripts/setup/place.sh"
 uv pip install --python "$PY" -r "$ROOT/scripts/versions/filmed.txt"
 
 code https://github.com/robbyant-research/4DAnyone 7b297a117221b30f51722551bb6114e24b814e27 "$VENDOR/4DAnyone"
 code https://github.com/madebyollin/taehv 9055eee0391548d1787938d040a161cbe396bf98 "$VENDOR/taehv" /LICENSE /taehv.py /safetensors/taew2_2.safetensors # its example films are large
 
-# Which splat belongs to which moment is written down by the motion stage. That needs little; scripts/setup-motion.sh adds the rest when it is run.
+# Which splat belongs to which moment is written down by the motion stage. That needs little; scripts/setup/motion.sh adds the rest when it is run.
 MOTION=$ROOT/stages/motion/.venv
 [ -x "$MOTION/bin/python" ] || uv venv --python 3.12 "$MOTION"
 "$MOTION/bin/python" -c 'import numpy, scipy, PIL' 2>/dev/null || uv pip install --python "$MOTION/bin/python" numpy scipy pillow
@@ -53,4 +53,4 @@ if [ ! -s "$OUT/network.safetensors" ]; then
 fi
 rmdir "$OUT/new"
 echo "4DAnyone is ready."
-"$ROOT/scripts/setup-done.sh" "$0" "$@"
+"$ROOT/scripts/setup/done.sh" "$0" "$@"

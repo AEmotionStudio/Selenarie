@@ -192,9 +192,9 @@ label = "Saved camera positions"
 [[requires]]
 name = "Splat converter"
 files = ["stages/tools/node_modules/.bin/splat-transform"]
-setup = "scripts/setup-tools.sh"
+setup = "scripts/setup/tools.sh"
 
 [[requires]]
 name = "Python environment"
 files = ["stages/core/.venv/bin/python"]
-setup = "scripts/setup-core.sh"
+setup = "scripts/setup/core.sh"

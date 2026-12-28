@@ -12,7 +12,7 @@
 # All weights are safetensors files already. Each is packed at half precision as soon as it has come, and then deleted,
 # so about 12 GB have to be free at most.
 set -euo pipefail
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 source "$ROOT/scripts/common.sh"
 STAGE=$ROOT/stages/sam3d
 PY=$STAGE/.venv/bin/python
@@ -58,4 +58,4 @@ LIST
 rmdir "$MODELS/original" 2>/dev/null || true
 
 "$PY" -c 'import sys; sys.path.insert(0, sys.argv[1]); import maker; maker.prepare(); maker.Maker(); print("SAM 3D Objects is ready")' "$STAGE"
-"$ROOT/scripts/setup-done.sh" "$0" "$@"
+"$ROOT/scripts/setup/done.sh" "$0" "$@"

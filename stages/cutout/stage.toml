@@ -81,7 +81,7 @@ accept = "Looks right, continue"
 [[requires]]
 name = "Python environment"
 files = ["stages/core/.venv/bin/python"]
-setup = "scripts/setup-core.sh"
+setup = "scripts/setup/core.sh"
 
 [[requires]]
 model = "ben3"

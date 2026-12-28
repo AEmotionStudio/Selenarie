@@ -29,7 +29,7 @@ def shapes() -> np.ndarray:
     from safetensors.numpy import load_file
 
     if not SHAPES.is_file():
-        raise SystemExit("motion: the expressions of the head are missing; run scripts/setup-face.sh")
+        raise SystemExit("motion: the expressions of the head are missing; run scripts/setup/face.sh")
     out = load_file(SHAPES)["_"].astype(np.float32)
     left, right = (np.linalg.norm(out[i], axis=1).max() for i in EYES)
     out[EYES[1]] *= left / right  # as published, the right eye closes less

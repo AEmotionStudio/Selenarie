@@ -1,4 +1,4 @@
-"""Run by scripts/setup-face.sh: weights that come as pickle files, which can run code when they are opened, as safetensors.
+"""Run by scripts/setup/face.sh: weights that come as pickle files, which can run code when they are opened, as safetensors.
 Only the numbers in them are read, once.
 
     files.py voice  <LAM-A2E checkpoint> <out.safetensors>

@@ -171,7 +171,7 @@ def pack_of(path: Path) -> tuple[dict, int]:
 def film_moving(plan: dict, folder: Path) -> None:
     """Draw a splat that moves; stops with film.mjs's own message when it fails."""
     if not (TOOLS / "node_modules/playcanvas").exists():
-        raise SystemExit("render: the film tool for moving splats is not installed; run scripts/setup-tools.sh")
+        raise SystemExit("render: the film tool for moving splats is not installed; run scripts/setup/tools.sh")
     (folder / "plan.json").write_text(json.dumps(plan))
     try:
         done = subprocess.run(["node", str(TOOLS / "film.mjs"), str(folder / "plan.json")], capture_output=True, text=True, timeout=4 * 3600)

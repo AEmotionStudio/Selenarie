@@ -153,9 +153,9 @@ spz: about 3.5 MB a frame. For Blender 5.3 or newer, and other programs that rea
 [[requires]]
 name = "Splat converter"
 files = ["stages/tools/node_modules/.bin/splat-transform"]
-setup = "scripts/setup-tools.sh"
+setup = "scripts/setup/tools.sh"
 
 [[requires]]
 name = "Python environment"
 files = ["stages/core/.venv/bin/python"]
-setup = "scripts/setup-core.sh"
+setup = "scripts/setup/core.sh"

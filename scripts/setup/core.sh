@@ -5,7 +5,7 @@
 # What it fetches: Python packages, among them PyTorch and NVIDIA's CUDA libraries, each under its publisher's licence.
 set -euo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 source "$ROOT/scripts/common.sh"
 STAGE=$ROOT/stages/core
 PY=$STAGE/.venv/bin/python
@@ -21,4 +21,4 @@ uv pip install --python "$PY" -r "$VERSIONS" --extra-index-url "$TORCH_INDEX"
 
 say "Check"
 "$PY" -c "import torch, torchvision, transformers, cv2, av, scipy; print('torch', torch.__version__, 'cuda', torch.version.cuda, 'gpu', torch.cuda.is_available())"
-"$ROOT/scripts/setup-done.sh" "$0" "$@"
+"$ROOT/scripts/setup/done.sh" "$0" "$@"

@@ -99,7 +99,7 @@ def look_for_head(stage: Stage, cutout) -> tuple[tuple, tuple] | None:
     try:
         face = headlib.find_face(cutout)
     except ImportError:
-        stage.log("The face finder is not installed; run scripts/setup-core.sh again")
+        stage.log("The face finder is not installed; run scripts/setup/core.sh again")
         return None
     subject = headlib.subject_box(cutout)
     box = headlib.head_box(face, subject) if face else None

@@ -1,4 +1,4 @@
-# What the place stage needs besides scripts/versions/place.txt to make a person as filmed. scripts/setup-filmed.sh installs these.
+# What the place stage needs besides scripts/versions/place.txt to make a person as filmed. scripts/setup/filmed.sh installs these.
 av==19.1.0
 opencv-python-headless==5.1.0.95
 tqdm==4.70.2

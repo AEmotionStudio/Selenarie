@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Set up ActionMeshV2 for the motion stage: makes a splat follow a video.
-# Safe to re-run; finished steps are skipped. Run scripts/setup-core.sh first.
+# Safe to re-run; finished steps are skipped. Run scripts/setup/core.sh first.
 #
 # What it fetches, and under which terms:
 #   ActionMeshV2, code and weights (10.5 GB)   FAIR Noncommercial Research License, results included
@@ -10,7 +10,7 @@
 #   gsplat, built for this version of PyTorch  Apache-2.0
 set -euo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 source "$ROOT/scripts/common.sh"
 STAGE=$ROOT/stages/motion
 PY=$STAGE/.venv/bin/python
@@ -31,7 +31,7 @@ TS=(VAST-AI/TripoSplat 56a96e603204ec410c4da60c13ea4fa09a2169a9)
 
 say() { printf '\n== %s\n' "$*"; }
 
-[ -x "$CORE_PY" ] || { echo "The shared Python environment is missing; run scripts/setup-core.sh first" >&2; exit 1; }
+[ -x "$CORE_PY" ] || { echo "The shared Python environment is missing; run scripts/setup/core.sh first" >&2; exit 1; }
 
 say "ActionMeshV2's code"
 code "$CODE_REPO" "$CODE_COMMIT" "$CODE"
@@ -44,7 +44,7 @@ uv pip install --python "$PY" "torch==$TORCH_VERSION" "torchvision==$TORCHVISION
 grep -v '^gsplat\|^torch==\|^torchvision==' "$VERSIONS" | uv pip install --python "$PY" -r - --extra-index-url "$TORCH_INDEX"
 
 say "gsplat"
-"$ROOT/scripts/setup-gsplat.sh" "$PY"
+"$ROOT/scripts/setup/gsplat.sh" "$PY"
 
 say "Weights (13 GB; skipped when already present)"
 fetch() { # repo, revision, file, sha256, target folder
@@ -89,4 +89,4 @@ fetch "${TS[@]}" clip_vision/dino_v3_vit_h.safetensors a29ef35101a16966972a0d507
 
 say "Check"
 PYTHONPATH=$CODE:$CODE/third_party/TripoSG "$PY" -c "import gsplat.csrc, actionmeshv2.pipeline; print('ActionMeshV2 is ready')"
-"$ROOT/scripts/setup-done.sh" "$0" "$@"
+"$ROOT/scripts/setup/done.sh" "$0" "$@"

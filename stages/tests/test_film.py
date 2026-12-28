@@ -30,7 +30,7 @@ def can_draw() -> bool:
         return False
 
 
-needs_card = pytest.mark.skipif(not can_draw() or not (splatlib.TOOLS / "node_modules/playcanvas").exists(), reason="no graphics card, or scripts/setup-tools.sh was not run")
+needs_card = pytest.mark.skipif(not can_draw() or not (splatlib.TOOLS / "node_modules/playcanvas").exists(), reason="no graphics card, or scripts/setup/tools.sh was not run")
 
 
 def coloured(points, bands=0, seed=1) -> splatlib.Splat:

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Set up BEN3 for the cut-out stage: cuts the object out of its background.
 # Safe to re-run; finished steps are skipped. It runs in the shared
-# Python environment, so run scripts/setup-core.sh first.
+# Python environment, so run scripts/setup/core.sh first.
 #
 # What it fetches, and under which terms:
 #   BEN3's code                https://github.com/PramaLLC/BEN3 (MIT, says its README)
@@ -10,7 +10,7 @@
 #     Meta's DINOv3, which has a licence of its own.
 set -euo pipefail
 
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 source "$ROOT/scripts/common.sh"
 STAGE=$ROOT/stages/cutout
 PY=$STAGE/.venv/bin/python
@@ -27,7 +27,7 @@ MODEL_SHA256=07f3d2081eed076edc66ee9fd70531f507f6b9ee6d56e9ebc0627889b6d5dc9e
 
 say() { printf '\n== %s\n' "$*"; }
 
-[ -x "$PY" ] || { echo "The shared Python environment is missing; run scripts/setup-core.sh first" >&2; exit 1; }
+[ -x "$PY" ] || { echo "The shared Python environment is missing; run scripts/setup/core.sh first" >&2; exit 1; }
 
 say "BEN3's code"
 code "$CODE_REPO" "$CODE_COMMIT" "$CODE"
@@ -48,4 +48,4 @@ import cutlib
 cutlib._ben3("cpu")
 print("BEN3 is ready")
 EOF
-"$ROOT/scripts/setup-done.sh" "$0" "$@"
+"$ROOT/scripts/setup/done.sh" "$0" "$@"

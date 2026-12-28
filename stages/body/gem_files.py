@@ -1,4 +1,4 @@
-"""Run by scripts/setup-body.sh: the weights of GEM-X as safetensors. A .ckpt or .pth is a pickle, which can run code when
+"""Run by scripts/setup/body.sh: the weights of GEM-X as safetensors. A .ckpt or .pth is a pickle, which can run code when
 it is opened; only the numbers in it are read, once.
 
     gem_files.py <original> <converted.safetensors>

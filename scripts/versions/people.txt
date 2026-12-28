@@ -1,4 +1,4 @@
-# The versions the people stage was tested with; scripts/setup-people.sh takes these and no others.
+# The versions the people stage was tested with; scripts/setup/people.sh takes these and no others.
 accelerate==1.15.0
 addict==2.4.0
 antlr4-python3-runtime==4.9.3

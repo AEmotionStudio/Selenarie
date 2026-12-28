@@ -104,7 +104,7 @@ terms = "conditions"
 note = "It contains Meta's DINOv3, whose licence allows commercial use, but forbids some uses, such as military ones."
 sets = ["commercial", "best"]
 files = ["stages/cutout/vendor/ben3/src/ben3/model.py", "stages/cutout/vendor/ben3_model/ben3.safetensors"]
-run = ["scripts/setup-ben3.sh"]
+run = ["scripts/setup/ben3.sh"]
 
 [[model]]
 id = "birefnet"
@@ -197,7 +197,7 @@ files = [
   "models/sam3d/shape_decoder.safetensors",
   "models/sam3d/splats.safetensors",
 ]
-run = ["scripts/setup-sam3d.sh"]
+run = ["scripts/setup/sam3d.sh"]
 env = "stages/sam3d/.venv"
 env_gb = 5.7
 
@@ -220,7 +220,7 @@ files = [
   "models/people/pretrained_models/voxel_grid/cano_1_volume.npz.safetensors",
   "models/people/pretrained_models/dense_sample_points/1_160000.ply",
 ]
-run = ["scripts/setup-people.sh"]
+run = ["scripts/setup/people.sh"]
 env = "stages/people/.venv"
 env_gb = 6.3
 
@@ -242,7 +242,7 @@ files = [
   "models/face/flame/flame2023.pkl.safetensors",
   "models/face/shapes.safetensors",
 ]
-run = ["scripts/setup-people.sh programs", "scripts/setup-face.sh"]
+run = ["scripts/setup/people.sh programs", "scripts/setup/face.sh"]
 env = "stages/people/.venv"
 env_gb = 6.3
 
@@ -264,7 +264,7 @@ files = [
   "models/face/kokoro/model.safetensors",
   "models/face/kokoro/voices.safetensors",
 ]
-run = ["scripts/setup-face.sh"]
+run = ["scripts/setup/face.sh"]
 env = "stages/face/.venv"
 env_gb = 6.0
 
@@ -283,7 +283,7 @@ files = [
   "models/body/Qwen3-Embedding-0.6B/model.safetensors",
   "models/body/text-adapter/adapter.safetensors",
 ]
-run = ["scripts/setup-body.sh"]
+run = ["scripts/setup/body.sh"]
 env = "stages/body/.venv"
 env_gb = 5.9
 
@@ -305,7 +305,7 @@ files = [
   "models/body/GEM-X/people.onnx",
   "models/body/GEM-X/soma/SOMA_neutral.npz",
 ]
-run = ["scripts/setup-body.sh video"]
+run = ["scripts/setup/body.sh video"]
 env = "stages/body/.venv"
 env_gb = 5.9
 
@@ -330,7 +330,7 @@ files = [
   "models/recon/vggt-object-v0-1/model.safetensors",
   "models/recon/dinov2-vitl14-reg/model.safetensors",
 ]
-run = ["scripts/setup-recon.sh"]
+run = ["scripts/setup/recon.sh"]
 env = "stages/recon/.venv"
 env_gb = 5.5
 
@@ -346,7 +346,7 @@ terms = "open"
 sets = ["commercial", "best"]
 note = "These are programs, not models: they work from your pictures alone and make nothing up."
 files = ["stages/place/.venv/bin/python"]
-run = ["scripts/setup-place.sh"]
+run = ["scripts/setup/place.sh"]
 env = "stages/place/.venv"
 env_gb = 5.5
 
@@ -363,7 +363,7 @@ terms = "noncommercial"
 instead = "Many photos or a video of the place. They show all of it."
 needs = ["places"]
 files = ["stages/place/vendor/ml-sharp/src/sharp/models/predictor.py", "models/place/sharp.safetensors"]
-run = ["scripts/setup-sharp.sh"]
+run = ["scripts/setup/sharp.sh"]
 
 [[model]]
 id = "zipsplat"
@@ -379,7 +379,7 @@ instead = "50 photos or more, or a video of the place, with COLMAP and gsplat."
 note = "The download is 6 GB and becomes 3.3 GB when it is converted."
 needs = ["places"]
 files = ["stages/place/vendor/ZipSplat/zipsplat/predictor.py", "models/place/zipsplat.safetensors"]
-run = ["scripts/setup-zipsplat.sh"]
+run = ["scripts/setup/zipsplat.sh"]
 
 [[model]]
 id = "flashworld"
@@ -400,7 +400,7 @@ files = [
   "models/place/flashworld/splats.safetensors",
   "models/place/flashworld/pictures.safetensors",
 ]
-run = ["scripts/setup-flashworld.sh"]
+run = ["scripts/setup/flashworld.sh"]
 
 [[model]]
 id = "neoverse"
@@ -418,7 +418,7 @@ files = [
   "stages/place/vendor/NeoVerse/diffsynth/auxiliary_models/worldmirror/models/models/visual_transformer.py",
   "models/place/neoverse.safetensors",
 ]
-run = ["scripts/setup-neoverse.sh"]
+run = ["scripts/setup/neoverse.sh"]
 
 [[model]]
 id = "fourdanyone"
@@ -441,7 +441,7 @@ files = [
   "models/place/4danyone/words.safetensors",
   "models/place/4danyone/pictures.safetensors",
 ]
-run = ["scripts/setup-filmed.sh"]
+run = ["scripts/setup/filmed.sh"]
 
 [[model]]
 id = "actionmesh"
@@ -467,7 +467,7 @@ files = [
   "models/motion/TripoSplat/vae/triposplat_vae_decoder_fp16.safetensors",
   "models/motion/TripoSplat/clip_vision/dino_v3_vit_h.safetensors",
 ]
-run = ["scripts/setup-motion.sh"]
+run = ["scripts/setup/motion.sh"]
 env = "stages/motion/.venv"
 env_gb = 6.1
 

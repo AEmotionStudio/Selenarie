@@ -18,7 +18,7 @@
 # The weights of GEM-X come as pickle files, which can run code when they are opened. Only the numbers in them are read,
 # once, and written as safetensors; the originals are deleted. For a while that takes 4 GB of disk space more.
 set -euo pipefail
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 source "$ROOT/scripts/common.sh"
 STAGE=$ROOT/stages/body
 PY=$STAGE/.venv/bin/python
@@ -77,4 +77,4 @@ EOF
     https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_m.onnx "$OUT/people.onnx"
 fi
 "$PY" -c 'import torch, transformers, soma; print("The skeleton models are ready.")'
-"$ROOT/scripts/setup-done.sh" "$0" "$@"
+"$ROOT/scripts/setup/done.sh" "$0" "$@"

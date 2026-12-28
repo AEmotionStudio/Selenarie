@@ -1,4 +1,4 @@
-"""Turns 4DAnyone's downloads into the files the place stage reads. Used once, by scripts/setup-filmed.sh.
+"""Turns 4DAnyone's downloads into the files the place stage reads. Used once, by scripts/setup/filmed.sh.
 
     filmed_files.py network <4DAnyone> <its four-step part> <out>    the two worked into one, so that a view takes 4 rounds and not 24
     filmed_files.py film <Wan2.2_VAE.pth> <out>                      the half that reads films, as safetensors

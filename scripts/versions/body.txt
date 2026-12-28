@@ -1,4 +1,4 @@
-# The versions stages/body was tested with. scripts/setup-body.sh installs these.
+# The versions stages/body was tested with. scripts/setup/body.sh installs these.
 annotated-doc==0.0.7
 annotated-types==0.8.0
 antlr4-python3-runtime==4.9.3

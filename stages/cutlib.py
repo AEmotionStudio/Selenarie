@@ -1,6 +1,6 @@
 """Cutting a subject out of a picture, with BEN3 or BiRefNet. For stages that run in the shared environment (stages/core).
 
-BiRefNet's network is in stages/native/birefnet.py. BEN3 is loaded with its authors' code, which scripts/setup-ben3.sh fetches.
+BiRefNet's network is in stages/native/birefnet.py. BEN3 is loaded with its authors' code, which scripts/setup/ben3.sh fetches.
 """
 
 from __future__ import annotations

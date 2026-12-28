@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the gsplat (Apache-2.0) in vendor/wheels, so that nobody else needs NVIDIA's CUDA toolkit. Only for whoever changes
-# the version of PyTorch or of gsplat, and for cards the ready-made one is not for: scripts/setup-gsplat.sh runs it then.
+# the version of PyTorch or of gsplat, and for cards the ready-made one is not for: scripts/setup/gsplat.sh runs it then.
 # Needs CUDA 13 (CUDA_HOME, default /opt/cuda) and an environment with that PyTorch.
 #
 #   scripts/build-wheels.sh [the environment's python] [folder for the wheel]

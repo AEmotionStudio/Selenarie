@@ -101,7 +101,7 @@ help = "Another number gives a slightly different reading of the same video."
 [[requires]]
 name = "Film tool"
 files = ["stages/tools/node_modules/playcanvas/package.json", "stages/tools/node_modules/webgpu/package.json"]
-setup = "scripts/setup-tools.sh"
+setup = "scripts/setup/tools.sh"
 
 [[requires]]
 model = "actionmesh"

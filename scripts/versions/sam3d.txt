@@ -1,4 +1,4 @@
-# The versions the sam3d stage was tested with; scripts/setup-sam3d.sh takes these and no others.
+# The versions the sam3d stage was tested with; scripts/setup/sam3d.sh takes these and no others.
 antlr4-python3-runtime==4.9.3
 astor==0.8.1
 ccimport==0.4.4

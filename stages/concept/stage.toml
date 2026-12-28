@@ -94,7 +94,7 @@ retry = "Try another picture"
 [[requires]]
 name = "Python environment"
 files = ["stages/core/.venv/bin/python"]
-setup = "scripts/setup-core.sh"
+setup = "scripts/setup/core.sh"
 
 [[requires]]
 model = "qwen-image"

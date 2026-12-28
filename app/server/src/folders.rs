@@ -24,7 +24,7 @@ const KINDS: [(&str, &[&str]); 7] = [
     ("loras", &["loras"]),
     ("clip_vision", &["clip_vision"]),
     ("background_removal", &["background_removal"]),
-    ("sharp", &["sharp"]), // not one of ComfyUI's own; scripts/setup-sharp.sh
+    ("sharp", &["sharp"]), // not one of ComfyUI's own; scripts/setup/sharp.sh
 ];
 /// Where ComfyUI usually is, in the home folder. The second is where its own command, comfy-cli, puts it.
 const USUAL: [&str; 3] = ["ComfyUI", "comfy/ComfyUI", "Documents/ComfyUI"];

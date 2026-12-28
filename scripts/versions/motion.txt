@@ -1,4 +1,4 @@
-# The versions the motion stage was tested with. scripts/setup-motion.sh installs these.
+# The versions the motion stage was tested with. scripts/setup/motion.sh installs these.
 anyio==4.16.0
 certifi==2022.12.7
 charset-normalizer==2.1.1

@@ -55,3 +55,22 @@ jobs:
         working-directory: stages/tools
       - run: pip install -r stages/tests/requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
       - run: python -m pytest stages/tests
+
+  # install.sh on computers that have next to nothing. They have no graphics card, so it ends where the page would open.
+  install:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ["ubuntu:22.04", "ubuntu:24.04", "fedora:latest", "archlinux:latest"]
+    container: ${{ matrix.system }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: useradd --create-home person && chown -R person .
+      - if: startsWith(matrix.system, 'arch')
+        run: pacman -Sy
+      # What needs the administrator, then the rest as somebody who is not.
+      - run: SELENARIE_AS_ROOT=1 bash -c 'source <(sed "s/^main \"\$@\"$//" install.sh); system_programs'
+        shell: bash
+      - run: su person -c './install.sh --no-start && scripts/studio.sh stages > /dev/null && scripts/setup/tools.sh || [ -x stages/tools/node_modules/.bin/splat-transform ]'
+      - run: su person -c 'test -f ~/.local/share/applications/selenarie.desktop && scripts/studio.sh --version'

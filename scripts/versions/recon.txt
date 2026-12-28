@@ -1,4 +1,4 @@
-# The versions the recon stage was tested with; scripts/setup-recon.sh takes these and no others.
+# The versions the recon stage was tested with; scripts/setup/recon.sh takes these and no others.
 ccimport==0.4.4
 certifi==2026.11.20
 charset-normalizer==3.5.3

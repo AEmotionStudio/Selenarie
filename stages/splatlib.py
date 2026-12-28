@@ -77,7 +77,7 @@ def _finished(command: list[str], timeout: float) -> subprocess.CompletedProcess
 def convert(*args: str | Path, gpu: str | None = None, timeout: float = 900.0) -> str:
     """Run the converter; stops with its own message when it fails. Returns what it printed."""
     if not CONVERTER.exists():
-        raise SystemExit("the splat converter is not installed; run scripts/setup-tools.sh")
+        raise SystemExit("the splat converter is not installed; run scripts/setup/tools.sh")
     command = [str(CONVERTER), "-q", "-w", *(["-g", gpu] if gpu is not None else []), *map(str, args)]
     for _ in range(3):
         done = _finished(command, timeout)

@@ -289,23 +289,23 @@ mod tests {
     fn hub(name: &str) -> Arc<Hub> {
         let root = std::env::temp_dir().join(format!("selenarie-downloads-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        for dir in ["stages/one", "stages/.setup", "stages/core/.venv/bin", "stages/tools/node_modules/.bin", "scripts", "here"] {
+        for dir in ["stages/one", "stages/.setup", "stages/core/.venv/bin", "stages/tools/node_modules/.bin", "scripts/setup", "here"] {
             std::fs::create_dir_all(root.join(dir)).unwrap();
         }
-        std::fs::write(root.join("scripts/setup-core.sh"), "x").unwrap();
-        std::fs::write(root.join("stages/.setup/setup-core"), "x").unwrap();
+        std::fs::write(root.join("scripts/setup/core.sh"), "x").unwrap();
+        std::fs::write(root.join("stages/.setup/core"), "x").unwrap();
         std::fs::write(root.join("stages/tools/node_modules/.bin/splat-transform"), "").unwrap();
-        std::fs::write(root.join("scripts/setup-tools.sh"), "x").unwrap();
-        std::fs::write(root.join("stages/.setup/setup-tools"), "x").unwrap();
-        std::fs::write(root.join("scripts/setup-extra.sh"), "x").unwrap();
-        std::fs::write(root.join("stages/.setup/setup-extra"), "x").unwrap();
+        std::fs::write(root.join("scripts/setup/tools.sh"), "x").unwrap();
+        std::fs::write(root.join("stages/.setup/tools"), "x").unwrap();
+        std::fs::write(root.join("scripts/setup/extra.sh"), "x").unwrap();
+        std::fs::write(root.join("stages/.setup/extra"), "x").unwrap();
         std::fs::write(root.join("stages/one/stage.toml"), "name = \"one\"\ncommand = [\"run.sh\"]\n").unwrap();
         let python = root.join("stages/core/.venv/bin/python");
         std::fs::write(&python, "#!/bin/sh\necho \"getting $2\"\n[ $2 = bad ] && { echo 'no such file' >&2; exit 1; }\n[ $2 = slow ] && { sleep 60 & echo $! > here/pid; wait; }\ntouch here/$2\n").unwrap();
         std::fs::set_permissions(&python, PermissionsExt::from_mode(0o755)).unwrap();
         let list: String = ["a", "bad", "b", "slow", "script"]
             .iter()
-            .map(|id| format!("[[model]]\nid = {id:?}\ntitle = {id:?}\nuse = \"u\"\nsize_gb = 1\nlicence = \"MIT\"\nurl = \"u\"\nterms = \"open\"\nfiles = [\"here/{id}\"]\n{}", if *id == "script" { "run = [\"scripts/setup-extra.sh\"]\n" } else { "" }))
+            .map(|id| format!("[[model]]\nid = {id:?}\ntitle = {id:?}\nuse = \"u\"\nsize_gb = 1\nlicence = \"MIT\"\nurl = \"u\"\nterms = \"open\"\nfiles = [\"here/{id}\"]\n{}", if *id == "script" { "run = [\"scripts/setup/extra.sh\"]\n" } else { "" }))
             .collect();
         std::fs::write(root.join("stages/models.toml"), list).unwrap();
         Hub::open(root).unwrap()

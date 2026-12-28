@@ -125,6 +125,9 @@ enum Cmd {
     Serve {
         #[arg(long, default_value_t = 7861)]
         port: u16,
+        /// Open the page in the browser. When Selenarie runs already, only that.
+        #[arg(long)]
+        open: bool,
     },
 }
 
@@ -365,7 +368,35 @@ async fn follow(hub: &Arc<Hub>, id: &str, start: impl FnOnce() -> Result<(), Str
     }
 }
 
-async fn serve(hub: Arc<Hub>, port: u16) -> Result<(), String> {
+/// Where the running server leaves the link to its page, for a second start with `--open`. The link lets its reader in, so
+/// it goes only where nobody else on this computer can look; without such a folder there is none.
+fn link_file(port: u16) -> Option<PathBuf> {
+    std::env::var_os("XDG_RUNTIME_DIR").map(|dir| PathBuf::from(dir).join(format!("selenarie-{port}.link")))
+}
+
+fn leave_link(file: &Path, url: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let _ = std::fs::remove_file(file);
+    std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(file)?.write_all(url.as_bytes())
+}
+
+/// The link to the page of a server that runs at this port. A server that was killed leaves its link behind; nobody answers then.
+fn running(port: u16) -> Option<String> {
+    let url = std::fs::read_to_string(link_file(port)?).ok()?;
+    let at = std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, port));
+    std::net::TcpStream::connect_timeout(&at, std::time::Duration::from_secs(1)).ok().map(|_| url)
+}
+
+/// Show the page in the user's browser. The link is printed as well, so nothing is lost when this does not work.
+fn open_page(url: &str) {
+    use std::process::{Command, Stdio};
+    if let Ok(mut child) = Command::new("xdg-open").arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+        std::thread::spawn(move || child.wait());
+    }
+}
+
+async fn serve(hub: Arc<Hub>, port: u16, open: bool) -> Result<(), String> {
     let token = jobs::new_token().map_err(|e| e.to_string())?;
     let app = Arc::new(http::App { hub: hub.clone(), token: token.clone(), port });
     let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port))
@@ -373,6 +404,10 @@ async fn serve(hub: Arc<Hub>, port: u16) -> Result<(), String> {
         .map_err(|e| format!("could not listen on 127.0.0.1:{port}: {e}"))?;
     let url = format!("http://127.0.0.1:{port}/?token={token}");
     console::banner(&hub, port, &url).await;
+    let link = link_file(port).filter(|file| leave_link(file, &url).is_ok());
+    if open {
+        open_page(&url);
+    }
     let mut asked = Stop::new()?;
     hub.requeue_waiting();
     hub.spawn_worker();
@@ -400,6 +435,9 @@ async fn serve(hub: Arc<Hub>, port: u16) -> Result<(), String> {
     // Let the last events (a stage cancelled by the stop) reach the screen.
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     watcher.abort();
+    if let Some(file) = link {
+        let _ = std::fs::remove_file(file);
+    }
     term::clear_status();
     term::print(&term::dim("Selenarie stopped."));
     result
@@ -459,6 +497,13 @@ async fn run(cli: Cli) -> Result<ExitCode, String> {
             Some(ModelsCmd::Add { ids }) => models::add(&root, &list, ids)?,
             None => models::choose(&root, &list)?,
         }
+        return Ok(ExitCode::SUCCESS);
+    }
+    if let Cmd::Serve { port, open: true } = cli.command
+        && let Some(url) = running(port)
+    {
+        term::print(&format!("Selenarie is running already; its page opens in the browser: {url}"));
+        open_page(&url);
         return Ok(ExitCode::SUCCESS);
     }
     let hub = Hub::open(root)?;
@@ -564,7 +609,7 @@ async fn run(cli: Cli) -> Result<ExitCode, String> {
             hub.change_params(&job, &with_changes(&current.params, &parse_sets(&set, &hub.manifests)?))?;
             follow(&hub, &job, || hub.resume(&job)).await
         }
-        Cmd::Serve { port } => serve(hub, port).await.map(|_| ExitCode::SUCCESS),
+        Cmd::Serve { port, open } => serve(hub, port, open).await.map(|_| ExitCode::SUCCESS),
     }
 }
 
@@ -631,6 +676,17 @@ mod tests {
         let stages = manifest::load_all(&root).unwrap();
         let v = parse_sets(&["export.spz_version=4".into(), "render.background=1e5".into(), "render.fps=24".into(), "render.enabled=false".into()], &stages).unwrap();
         assert_eq!(v, serde_json::json!({"export": {"spz_version": "4"}, "render": {"background": "1e5", "fps": 24, "enabled": false}}));
+    }
+
+    #[test]
+    fn the_link_to_the_page_is_for_its_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let file = std::env::temp_dir().join(format!("selenarie-link-{}", std::process::id()));
+        std::fs::write(&file, "an old one, open to all").unwrap();
+        leave_link(&file, "http://127.0.0.1:1/?token=a").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "http://127.0.0.1:1/?token=a");
+        assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+        let _ = std::fs::remove_file(file);
     }
 
     #[test]

@@ -71,4 +71,4 @@ None of this is part of the repository. Each item is downloaded to your computer
 | [COLMAP](https://github.com/colmap/colmap), as pycolmap | BSD-3-Clause |
 | Python packages, among them PyTorch and NVIDIA's CUDA libraries | those of their publishers |
 
-The code and the weights of the models are listed in `stages/models.toml` with their licences and sources. The page shows each before it is downloaded, and the top of every `scripts/setup-*.sh` names what that script fetches and under which terms.
+The code and the weights of the models are listed in `stages/models.toml` with their licences and sources. The page shows each before it is downloaded, and the top of every `scripts/setup/*.sh` names what that script fetches and under which terms.

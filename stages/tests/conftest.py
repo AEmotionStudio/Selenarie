@@ -32,7 +32,7 @@ def make_splat(points, opacity=0.9) -> splatlib.Splat:
     return splatlib.Splat(list(NAMES), rows)
 
 
-needs_converter = pytest.mark.skipif(not splatlib.CONVERTER.exists(), reason="scripts/setup-tools.sh was not run")
+needs_converter = pytest.mark.skipif(not splatlib.CONVERTER.exists(), reason="scripts/setup/tools.sh was not run")
 
 
 def made_up(network):

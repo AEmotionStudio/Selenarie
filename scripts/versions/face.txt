@@ -1,4 +1,4 @@
-# The versions stages/face was tested with. scripts/setup-face.sh installs these.
+# The versions stages/face was tested with. scripts/setup/face.sh installs these.
 absl-py==2.5.1
 addict==2.4.0
 annotated-doc==0.0.7

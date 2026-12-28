@@ -1,8 +1,20 @@
 # Changelog
 
-What changed in Selenarie, newest first. The version is still 0.1.0 and nothing has been released yet, so entries are grouped by day. The number behind an entry is its commit. How to use each part, and what it needs, is in the [guide](docs/guide.md).
+What changed in Selenarie, newest first. 0.1.0 is the first release, an early one; what came before it is grouped by day. The number behind an entry is its commit. How to use each part, and what it needs, is in the [guide](docs/guide.md).
 
 Models marked *non-commercial* are not for commercial use, and mostly neither is what they make. The page shows each licence before you download a model.
+
+## 0.1.0, 2026-12-28
+
+### Added
+
+- **Selenarie installs with one line.** `install.sh` gets the programs it needs (uv, Node.js, pnpm, Rust, ffmpeg) into Selenarie's own folder, builds it, puts it into the applications menu and opens the page. Before, you had to install each of them yourself. What the computer has already is used.
+- **`scripts/studio.sh serve --open`** opens the page in the browser. When Selenarie runs already, it only opens the page.
+
+### Changed
+
+- **The setup scripts of the models are in `scripts/setup`** and without `setup-` in their names. The page runs them, as before; nobody has to run them by hand. After an update from an older version, press Update under Models once.
+- **The end of the film** says that nothing was touched up.
 
 ## 2026-12-24
 
