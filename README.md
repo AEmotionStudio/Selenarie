@@ -25,7 +25,7 @@
 
 [▶ Watch the film with sound](https://github.com/AEmotionStudio/Selenarie/releases/download/assets-v1/selenarie-showcase.mp4)
 
-*Every splat in it was made with Selenarie. The film is for non-commercial use only, because of the models that made the person and the movement. Castle filmed by [ProtoplasmaKid](https://commons.wikimedia.org/wiki/File:Sobrevuelo_Castillo_de_Chapultepec.webm), CC0.*
+*Every splat in it was made with Selenarie and nothing was touched up; only the waiting times are left out. Castle filmed by [ProtoplasmaKid](https://commons.wikimedia.org/wiki/File:Sobrevuelo_Castillo_de_Chapultepec.webm), CC0.*
 
 [What it makes](#what-it-makes) • [The page](#the-page) • [What you need](#what-you-need) • [Start](#start) • [Models and licences](#models-and-what-you-may-do-with-the-results) • [Guide](docs/guide.md)
 
