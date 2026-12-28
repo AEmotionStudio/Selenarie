@@ -39,7 +39,7 @@ Drop in a photo, or describe something, and get a splat: a 3D picture made of so
 
 *Each made from the one picture beside it, with the standard settings, as it came out. The pictures were drawn from a description by FLUX.2 klein 4B; the splats are by Idol. The sides the picture does not show are the model's guess.*
 
-**This is an early version**, built and tested on one computer with an RTX 4070. The name is from *selenite*, a pale crystal named after the moon, and *reverie*. Its sister Anazurie makes textured 3D models.
+**This is an early version**, built and tested on one computer with an RTX 4070. The name is from *selenite*, a pale crystal named after the moon, and *reverie*. Its sister [Anazurie](https://github.com/AEmotionStudio/Anazurie) makes textured 3D models.
 
 ## What it makes
 
