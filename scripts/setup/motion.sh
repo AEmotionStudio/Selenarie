@@ -55,15 +55,15 @@ fetch() { # repo, revision, file, sha256, target folder
   link "$got" "$target"
   echo "$target"
 }
-small() { # the same for a small text file, which has no checksum in the list
-  local target=$4/$3
-  if [ -e "$target" ]; then return; fi
-  mkdir -p "$(dirname "$target")"
-  curl -sfL --retry 3 -o "$target.part" "https://huggingface.co/$1/resolve/$2/$3"
-  mv "$target.part" "$target"
-}
-for f in config.json LICENSE.txt motion_diffusion_model/config.json gaussians/decoupler/config.json gaussians/coupler/config.json; do small "${AM[@]}" "$f" "$MODELS/ActionMeshV2"; done
-for f in config.json preprocessor_config.json; do small "${DINO[@]}" "$f" "$MODELS/dinov2-large"; done
+while read -r sum folder address; do get "$sum" "https://huggingface.co/$address" "$MODELS/$folder/${address#*/resolve/*/}"; done <<EOF
+ae58a096e2dbac9bb7eedcd933a7b214dc49e4c1a0388fed52529923c788520c ActionMeshV2 ${AM[0]}/resolve/${AM[1]}/config.json
+dc428316f54e948cb01d5d0ef79efed16be769b76f69119c1b631daeac7a2126 ActionMeshV2 ${AM[0]}/resolve/${AM[1]}/LICENSE.txt
+12cfa50604d763702a6d79bfe91fcc08b7f0aa84438b5d70a57c39b816a668b7 ActionMeshV2 ${AM[0]}/resolve/${AM[1]}/motion_diffusion_model/config.json
+aa3184e6ab14c7ca8e2b01055b24101276900ef868519ef4413d52dd838dc5f8 ActionMeshV2 ${AM[0]}/resolve/${AM[1]}/gaussians/decoupler/config.json
+aa3184e6ab14c7ca8e2b01055b24101276900ef868519ef4413d52dd838dc5f8 ActionMeshV2 ${AM[0]}/resolve/${AM[1]}/gaussians/coupler/config.json
+12df51c069a2dc1305e34ba71ef58bc2407ea553b75f4722a1715c1bce3bbed0 dinov2-large ${DINO[0]}/resolve/${DINO[1]}/config.json
+14e780d86fa1861f8751f868d7f45425b5feb55c38ca26f152ca5097ab30f828 dinov2-large ${DINO[0]}/resolve/${DINO[1]}/preprocessor_config.json
+EOF
 fetch "${AM[@]}" motion_diffusion_model/model.safetensors 7320dc0d22ead951fffacf251db242cb2ab83f44f9e8b94554cd3d95ad7c6d95 "$MODELS/ActionMeshV2"
 fetch "${AM[@]}" gaussians/decoupler/model.safetensors 94fe05d6fda677c52671efe286c63972ce7614372199608ceb70bce5a2b1f1ac "$MODELS/ActionMeshV2"
 fetch "${AM[@]}" gaussians/coupler/model.safetensors e288b37b3160f7b1bc0c60bbc1639d02893874a328013d938db9494662babfd0 "$MODELS/ActionMeshV2"

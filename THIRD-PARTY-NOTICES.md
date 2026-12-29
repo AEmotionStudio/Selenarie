@@ -72,3 +72,5 @@ None of this is part of the repository. Each item is downloaded to your computer
 | Python packages, among them PyTorch and NVIDIA's CUDA libraries | those of their publishers |
 
 The code and the weights of the models are listed in `stages/models.toml` with their licences and sources. The page shows each before it is downloaded, and the top of every `scripts/setup/*.sh` names what that script fetches and under which terms.
+
+Copies of the models are kept in a separate repository, [selenarie-models](https://huggingface.co/AEmotionStudio/selenarie-models), with each model's licence and notices beside it. SMPL-X and FLAME are not among them, because their licence does not allow passing them on.

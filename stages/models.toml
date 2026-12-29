@@ -13,7 +13,7 @@
 #   group      a job needs at least one model of each group: cutout, splat
 #   needs      other models it works with
 #   files      what must be on disk; spelled as in app/server/src/manifest.rs (`present`)
-#   downloads  what scripts/get-model.py fetches, if `files` are not there yet: `to` is a
+#   downloads  what scripts/get-model.py fetches (from our mirror first, see stages/mirror.json), if `files` are not there yet: `to` is a
 #              ComfyUI model folder, `sha256` the file this studio was tested with. A file others publish
 #              under a second name has both in `files`, and in OTHER_NAMES in stages/modelfiles.py
 #   run        scripts to run afterwards

@@ -125,6 +125,8 @@ scripts/studio.sh --help
 
 Selenarie comes without models. You choose them in the page. **Each has a licence of its own, and some also limit what you may do with the results.** Models for commercial use have nothing to accept; for the others you accept the licence before the download. Every job lists the models that made it.
 
+They are downloaded from [our copies on Hugging Face](https://huggingface.co/AEmotionStudio/selenarie-models), or from their publishers when those cannot be reached, and every file is checked to be the one Selenarie was tested with. The body and head files SMPL-X and FLAME, for people and heads, always come from where the makers of LHM++, UIKA and LAM publish them.
+
 | For | Commercial use allowed (* within limits) | Non-commercial or research only |
 |---|---|---|
 | Drawing from a description | FLUX.2 klein 4B, MOSS-Image | Qwen-Image 2.1 |

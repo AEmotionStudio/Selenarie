@@ -16,16 +16,34 @@ code() { # address, commit, folder, and which files, when not all
   rm "$3/.git/unfinished"
 }
 
-# Download one file. It gets its name only when it is complete and the right one; a stopped download goes on where it was.
-get() { # sha256, address, target
+# Where our mirror has the file with this SHA-256; nothing when it does not have it. stages/mirror.json has one file a line.
+mirror() {
+  local list=$ROOT/stages/mirror.json path
+  path=$(sed -n "s/^{\"sha256\": \"$1\", .*\"path\": \"\([^\"]*\)\"}.*/\1/p" "$list" | head -n 1)
+  if [ -n "$path" ]; then
+    echo "https://huggingface.co/$(sed -n 's/^"repo": "\(.*\)",$/\1/p' "$list")/resolve/$(sed -n 's/^"revision": "\(.*\)",$/\1/p' "$list")/$path"
+  fi
+}
+
+# Download one file, from our mirror if it is there, and from its publisher when that fails. It gets its name only when it
+# is complete and the right one; a stopped download goes on where it was, from either place.
+get() { # sha256, the publisher's address (or nothing), target
   if [ -s "$3" ]; then return; fi
   mkdir -p "$(dirname "$3")"
   echo "$(basename "$3")"
-  if [ "$(sum "$3.part")" != "$1" ]; then curl -fL -C - --retry 5 -sS -o "$3.part" "$2"; fi
+  local from
   if [ "$(sum "$3.part")" != "$1" ]; then
-    rm -f "${3:?}.part"
-    echo "$(basename "$3") is not the file Selenarie was tested with, or it arrived damaged. Run this again." >&2
-    exit 1
+    for from in "$(mirror "$1")" "$2"; do
+      if [ -z "$from" ]; then continue; fi
+      if curl -fL -C - --retry 5 -sS -o "$3.part" "$from"; then
+        if [ "$(sum "$3.part")" = "$1" ]; then break; fi
+        rm -f "${3:?}.part"
+        echo "$(basename "$3") from $from is not the file Selenarie was tested with, or it arrived damaged." >&2
+      else
+        echo "$(basename "$3") could not be downloaded from $from" >&2
+      fi
+    done
+    if [ "$(sum "$3.part")" != "$1" ]; then return 1; fi
   fi
   mv "$3.part" "$3"
 }
