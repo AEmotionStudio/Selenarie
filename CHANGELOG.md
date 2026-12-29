@@ -4,11 +4,15 @@ What changed in Selenarie, newest first. 0.1.0 is the first release, an early on
 
 Models marked *non-commercial* are not for commercial use, and mostly neither is what they make. The page shows each licence before you download a model.
 
-## Not released yet
+## 0.1.1, 2026-12-29
 
 ### Added
 
 - **Our own copies of the models**, [AEmotionStudio/selenarie-models](https://huggingface.co/AEmotionStudio/selenarie-models) on Hugging Face, each with its licence. Selenarie downloads from there first and from the publishers when that fails, so it goes on working when an original moves or disappears. Only the SMPL-X and FLAME files still come from elsewhere, because their licence does not allow passing them on.
+
+### Changed
+
+- **The film is on [YouTube](https://youtu.be/Q-PhNwvfxQY)**, and the README links to it there.
 
 ## 0.1.0, 2026-12-28
 
