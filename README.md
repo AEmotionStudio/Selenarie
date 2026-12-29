@@ -21,9 +21,9 @@
 <!-- The pictures and films shown here live in the "README media" release, tag assets-v1, so the repository stays small.
      To replace one: gh release upload assets-v1 FILE --clobber -->
 
-[![Watch the film: pictures become splats, a ship forms out of its points, and a castle is flown through](https://github.com/AEmotionStudio/Selenarie/releases/download/assets-v1/selenarie-showcase.webp)](https://github.com/AEmotionStudio/Selenarie/releases/download/assets-v1/selenarie-showcase.mp4)
+[![Watch the film: pictures become splats, a ship forms out of its points, and a castle is flown through](https://github.com/AEmotionStudio/Selenarie/releases/download/assets-v1/selenarie-showcase.webp)](https://youtu.be/Q-PhNwvfxQY)
 
-[▶ Watch the film with sound](https://github.com/AEmotionStudio/Selenarie/releases/download/assets-v1/selenarie-showcase.mp4)
+[▶ Watch the film on YouTube](https://youtu.be/Q-PhNwvfxQY)
 
 *Every splat in it was made with Selenarie and nothing was touched up; only the waiting times are left out. Castle filmed by [ProtoplasmaKid](https://commons.wikimedia.org/wiki/File:Sobrevuelo_Castillo_de_Chapultepec.webm), CC0.*
 
